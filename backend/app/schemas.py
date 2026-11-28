@@ -4,6 +4,7 @@ und welche sie zurueckgibt (…Out). Falsche Eingaben -> automatisch 422.
 """
 
 from datetime import date, datetime
+from datetime import date as date_type   # fuer Felder, die selbst "date" heissen
 from datetime import time as time_type
 from typing import Literal, Optional
 
@@ -87,14 +88,61 @@ class AvatarOut(BaseModel):
 
 
 # ---------------- Noten ----------------
+WHOLE_GRADES_ONLY = ("schularbeit", "project")   # Schularbeit und Projekt: nur ganze Noten
+
+
+def check_grade_value(category: str, value: float) -> None:
+    """Noten gibt es in halben Schritten (7 oder 7.5); Schularbeit und Projekt nur ganz."""
+    if value * 2 != int(value * 2):
+        raise ValueError("Noten gibt es nur in halben Schritten, z. B. 7 oder 7.5")
+    if category in WHOLE_GRADES_ONLY and value != int(value):
+        raise ValueError("Schularbeit und Projekt werden nur mit ganzen Noten bewertet")
+
+
 class GradeIn(BaseModel):
     student_id: int
     class_subject_id: int
     category: Literal[models.GRADE_CATEGORIES]  # type: ignore[valid-type]
     value: float = Field(ge=4, le=10, description="Note 4-10")
     weight: float = Field(default=1.0, gt=0)
-    date: Optional[date] = None
+    date: Optional[date_type] = None
     homework_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def _value_fits_category(self):
+        check_grade_value(self.category, self.value)
+        return self
+
+
+class GradeEntry(BaseModel):
+    student_id: int
+    value: float = Field(ge=4, le=10)
+
+
+class GradeBatchIn(BaseModel):
+    """Eine Pruefung fuer die ganze Klasse: gleiche Art, Gewichtung und Datum."""
+    class_subject_id: int
+    category: Literal[models.GRADE_CATEGORIES]  # type: ignore[valid-type]
+    weight: float = Field(default=1.0, gt=0)
+    date: Optional[date_type] = None
+    entries: list[GradeEntry] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _values_fit_category(self):
+        ids = [e.student_id for e in self.entries]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Jede SchuelerIn darf nur einmal vorkommen")
+        for e in self.entries:
+            check_grade_value(self.category, e.value)
+        return self
+
+
+class GradeUpdate(BaseModel):
+    """Nur was mitgeschickt wird, aendert sich."""
+    category: Optional[Literal[models.GRADE_CATEGORIES]] = None  # type: ignore[valid-type]
+    value: Optional[float] = Field(default=None, ge=4, le=10)
+    weight: Optional[float] = Field(default=None, gt=0)
+    date: Optional[date_type] = None
 
 
 class GradeOut(BaseModel):
