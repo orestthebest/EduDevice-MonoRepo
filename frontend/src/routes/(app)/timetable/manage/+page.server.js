@@ -27,7 +27,8 @@ export async function load({ locals, url }) {
 		classes,
 		schoolClass,
 		// Fächer dieser Klasse (class_subjects) – für Namen im Raster und später für den Dialog
-		subjects: allSubjects.filter((s) => s.class_name === schoolClass.name),
+		// inkl. Wahlfächer, an denen diese Klasse beteiligt ist (class_names)
+		subjects: allSubjects.filter((s) => s.class_name === schoolClass.name || s.class_names?.includes(schoolClass.name)),
 		slots: await res.json(),
 		mock
 	};
@@ -51,6 +52,8 @@ function readLesson(form) {
 		weekday: form.get('weekday')?.toString() ?? '',
 		period_from: Number(form.get('period_from')),
 		period_to: Number(form.get('period_to')),
+		// Raum aus der Liste (room_id). Solange die Räume-API fehlt: Textfeld (room)
+		room_id: Number(form.get('room_id')) || null,
 		room: form.get('room')?.toString().trim() || null
 	};
 	if (!lesson.class_subject_id) return { error: m.tt_err_choose_subject() };
@@ -138,4 +141,4 @@ export const actions = {
 		if (!removed.ok) return fail(removed.status, { error: removed.error });
 		return { deleted: true };
 	}
-};
+};
