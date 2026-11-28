@@ -1,4 +1,4 @@
-# EduDevice REST-API V2.13 – Anleitung für die WebApp
+# EduDevice REST-API V2.14 – Anleitung für die WebApp
 
 Basis-URL am Server (nur intern): `http://127.0.0.1:8000`  ·  Swagger: `http://172.20.1.115:8000/docs`
 Alle Endpunkte außer Login/Register/Passwort-Reset brauchen den Header `Authorization: Bearer <token>`.
@@ -299,3 +299,52 @@ Die WebApp braucht zwei Seiten: „Passwort vergessen“ (E-Mail eingeben) und `
 - Nach jeder Passwortänderung (über den Link oder über `POST /users/me/password`) bekommt der Benutzer eine
   Hinweis-Mail „Dein Passwort wurde geändert“.
 - Nach dem Zurücksetzen auf die Login-Seite weiterleiten. Schon ausgestellte Tokens bleiben bis zu ihrem Ablauf gültig.
+
+
+## Räume (V2.14, Schema V4.14)
+
+Räume sind jetzt eine eigene Tabelle. Der Stundenplan verweist mit `room_id` darauf, ein neuer Name erscheint sofort überall.
+Alle alten Raum-Texte wurden übernommen (gleiche Namen mit anderer Groß/Kleinschreibung zu einem Raum zusammengelegt, Joriks „SIM“ ist ein eigener Raum).
+
+| Endpunkt | Wer | Body / Query | Antwort |
+|---|---|---|---|
+| `GET /rooms` | admin | – | `[{id, name, capacity}]`, natürlich sortiert (K2 vor K10) |
+| `POST /rooms` | admin | `{name, capacity?}` | `201` Raum · `409` `"Room K22 already exists"` (Groß/Klein egal) · `422` Name leer/zu lang, capacity nicht 1–500 |
+| `PUT /rooms/{id}` | admin | `{name, capacity?}` | `200` Raum · `404` · `409` Name vergeben |
+| `DELETE /rooms/{id}` | admin | – | `204` · `409` `"Room K22 is still used in the timetable"` (auch beendete Einträge zählen, die Geschichte bleibt) |
+| `GET /rooms/availability` | admin | `?weekday=Di&period_from=3&period_to=4&ignore=12,13` | alle Räume `[{id, name, capacity, taken_by}]`, `taken_by` = Klassenname oder `null` |
+| `GET /rooms/{id}/week` | lehrkraft, admin | `?date=2026-12-07` | gleiche Form wie `GET /timetable/week` |
+
+- `availability` zählt nur Einträge, die heute oder später noch gelten. `ignore` = timetable-IDs des Blocks, den der Admin gerade bearbeitet.
+- `POST /timetable` nimmt jetzt `room_id` (optional) statt `room`. Ein unbekannter Raum → `422 "Room not found"`. Das Feld `room` (Text) wird ignoriert.
+- Konflikt-Text wie bisher: `"Room K22 is already used by class 5B in period 3"`, geprüft über `room_id`.
+- Alle Stundenplan-Antworten (`/timetable/week`, `/timetable/class/{id}`, `/timetable/{user_id}`, Antwort von `POST /timetable`) haben `room_id` **und** `room` (Name).
+
+## Gruppen X/Y und Wahlfächer (V2.14, Schema V4.15)
+
+Gruppe X/Y ist fix pro Klasse, das Wahlfach (MED/NWTK/SYT) fix pro SchülerIn. Wahlfächer gehen über mehrere Klassen.
+
+| Endpunkt | Wer | Body | Antwort |
+|---|---|---|---|
+| `GET /classes/{id}/groups` | admin | – | `[{student_id, group, elective}]` für alle SchülerInnen der Klasse (`null` = keine) |
+| `PUT /classes/{id}/groups` | admin | `{assignments: [{student_id, group, elective}]}` | `200` neue Liste · `400` SchülerIn nicht in dieser Klasse · `422` ungültige Gruppe/Wahlfach |
+| `POST /subjects` | lehrkraft | `{class_id, name, group, class_ids}` | `201` · `409` gibt es schon · `400` mehrere Klassen bei einem Nicht-Wahlfach |
+
+- `group`: `null` = ganze Klasse, `X`/`Y` = Gruppe der Klasse, `MED`/`NWTK`/`SYT` = Wahlfach. `class_ids` nur bei Wahlfächern mehrere (die `class_id` ist immer dabei, alle Klassen im selben Schuljahr).
+- Gleiches Fach für X und Y geht („D für X bei PAE“ + „D für Y bei KOH“). Dasselbe Fach zweimal für die ganze Klasse → `409`. Ein Wahlfach, das eine der Klassen schon hat → `409`.
+- **SchülerInnen kommen automatisch:** X/Y → alle der Klasse mit dieser Gruppe, Wahlfach → alle mit diesem Wahlfach aus **allen** beteiligten Klassen.
+  `PUT .../groups` zieht die Listen sofort nach (rein und raus). Bei Gruppen- und Wahlfächern liefert `addable-students` deshalb `[]`, und `DELETE /subjects/{id}/students/{sid}` antwortet `400`. Die Liste ändert man über die Zuordnung in der Klasse.
+- Neue SchülerIn in einer Klasse (`POST /classes/{id}/students`) kommt nur in die Fächer für die ganze Klasse, Gruppe und Wahlfach erst mit `PUT .../groups`. Entfernen nimmt sie auch aus den Wahlfächern.
+- `SubjectOut` hat `group` und `class_names` (Liste, bei Wahlfächern mehrere, sonst die eine Klasse). `class_name` bleibt die Hauptklasse.
+- `GET /timetable/class/{id}` enthält auch Wahlfach-Stunden, an denen die Klasse beteiligt ist. `/timetable/week` und `/timetable/class/{id}` haben `group` pro Zeile.
+- `GET /timetable/{user_id}` für SchülerInnen: nur Fächer, in denen sie eingetragen sind, also nur die eigene Gruppe und das eigene Wahlfach.
+
+## Fachbild (V2.14, Schema V4.13)
+
+| Endpunkt | Wer | Antwort |
+|---|---|---|
+| `PUT /subjects/{cs_id}/image` | Lehrkraft des Fachs, admin | multipart `file` (JPG/PNG/WebP, max. 2 MB) → `200` SubjectOut · `400` kein gültiges Bild · `403` · `413` zu groß |
+| `DELETE /subjects/{cs_id}/image` | Lehrkraft des Fachs, admin | `204` (auch wenn keins da ist) |
+| `GET /subjects/{cs_id}/image` | alle, die das Fach sehen dürfen | `image/webp` 256×256 · `404` kein Bild oder kein Zugriff |
+
+- `SubjectOut.image` = Dateiname mit Zeitstempel (z. B. `"5-1764252000123.webp"`), sonst `null`. Er wechselt bei jedem neuen Bild, also kann `?v=` lange gecacht werden.

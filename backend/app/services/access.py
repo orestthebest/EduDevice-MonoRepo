@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.core.security import role_of
 from app.schemas import StudentOut, SubjectOut
+from app.services.groups import class_names_map
 
 
 # ---------------- Klassen ----------------
@@ -34,6 +35,15 @@ def check_teaches(user: m.User, cs: m.ClassSubject) -> None:
     """Lehrkraft darf nur in eigenen Faechern schreiben; Admin darf alles."""
     if role_of(user) == "lehrkraft" and cs.teacher_id != user.id:
         raise HTTPException(status_code=403, detail="Sie unterrichten dieses Fach in dieser Klasse nicht")
+
+
+def teacher_or_admin_or_403(db: Session, cs_id: int, user: m.User) -> m.ClassSubject:
+    """Lehrkraft DIESES Fachs oder Admin (z. B. Fachbild)."""
+    cs = get_class_subject_or_404(db, cs_id)
+    role = role_of(user)
+    if role == "admin" or (role == "lehrkraft" and cs.teacher_id == user.id):
+        return cs
+    raise HTTPException(status_code=403, detail="Nur die Lehrkraft dieses Fachs oder ein Admin darf das")
 
 
 def own_subject_or_403(db: Session, cs_id: int, user: m.User) -> m.ClassSubject:
@@ -71,11 +81,12 @@ def subject_query(db: Session):
             .join(m.User, m.User.id == m.ClassSubject.teacher_id))
 
 
-def to_subject_out(row) -> SubjectOut:
+def to_subject_out(row, class_names: list[str] | None = None) -> SubjectOut:
     cs, subject_name, class_name, t_first, t_last, files, students = row
     return SubjectOut(id=cs.id, teacher_id=cs.teacher_id, subject_name=subject_name,
                       class_name=class_name, teacher_name=f"{t_first} {t_last}",
-                      file_count=files or 0, student_count=students or 0)
+                      file_count=files or 0, student_count=students or 0, image=cs.image,
+                      group=cs.group_name, class_names=class_names or [class_name])
 
 
 def subject_for_user_or_404(db: Session, cs_id: int, user: m.User) -> SubjectOut:
@@ -83,7 +94,7 @@ def subject_for_user_or_404(db: Session, cs_id: int, user: m.User) -> SubjectOut
     row = filter_subjects_for_user(subject_query(db), user).filter(m.ClassSubject.id == cs_id).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Fach nicht gefunden")
-    return to_subject_out(row)
+    return to_subject_out(row, class_names_map(db, [cs_id]).get(cs_id))
 
 
 def student_out(u: m.User, class_name: str | None = None) -> StudentOut:

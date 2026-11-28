@@ -33,6 +33,10 @@ AVATAR_DIR = UPLOAD_DIR / "avatars"
 AVATAR_MAX_BYTES = 2 * 1024 * 1024
 AVATAR_SIZE = 256
 
+# Fachbilder (V4.13): wie Profilbilder, eigener Ordner, max. 2 MB, gespeichert als 256x256 WebP
+SUBJECT_IMAGE_DIR = UPLOAD_DIR / "subjects"
+SUBJECT_IMAGE_MAX_BYTES = 2 * 1024 * 1024
+
 # Anhaenge zu Entschuldigungen (V4.9): eigener Ordner, max. 5 MB, max. 3 pro Entschuldigung
 EXCUSE_DIR = UPLOAD_DIR / "excuses"
 EXCUSE_MAX_BYTES = 5 * 1024 * 1024

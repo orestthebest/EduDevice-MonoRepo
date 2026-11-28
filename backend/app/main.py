@@ -19,9 +19,9 @@ from slowapi.errors import RateLimitExceeded
 from app.core.config import CORS_ORIGINS
 from app.core.security import limiter
 from app.routers import (attendance, auth, classes, excuses, grades, homework, materials,
-                         quiz, quizzes, statistics, subjects, timetable, users)
+                         quiz, quizzes, rooms, statistics, subjects, timetable, users)
 
-app = FastAPI(title="EduDevice REST-API", version="2.13 (Schema V4.12)")
+app = FastAPI(title="EduDevice REST-API", version="2.14 (Schema V4.15)")
 
 # Rate-Limiting (Login 10/min, Register 5/min)
 app.state.limiter = limiter
@@ -38,6 +38,7 @@ app.include_router(statistics.router)
 app.include_router(homework.router)
 app.include_router(attendance.router)
 app.include_router(timetable.router)
+app.include_router(rooms.router)       # V4.14
 app.include_router(quiz.router)
 # Endpunkte fuer die WebApp (ersetzen das direkte SQL im Frontend, Ziel-M-2)
 app.include_router(classes.router)

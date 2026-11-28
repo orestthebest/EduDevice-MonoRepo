@@ -52,10 +52,11 @@ def seed():
         # V4.3: SchuelerIn ist im Fach eingetragen (sonst sieht er/sie es in der WebApp nicht)
         get_or_create(db, m.ClassSubjectStudent, {"class_subject_id": mathe_4a.id, "student_id": schueler.id})
 
+        raum = get_or_create(db, m.Room, {"name": "A101"})          # V4.14
         stunde = get_or_create(db, m.TimetableEntry,
                                {"class_subject_id": mathe_4a.id, "weekday": "Mo",
                                 "start_time": time(8, 0)},
-                               {"end_time": time(8, 50), "room": "A101"})
+                               {"end_time": time(8, 50), "room_id": raum.id})
         lesson = get_or_create(db, m.Lesson, {"timetable_id": stunde.id, "date": date(2026, 9, 28)})
 
         # V4.6: Klassenvorstand der 4A + ein paar Fehlstunden zum Entschuldigen
