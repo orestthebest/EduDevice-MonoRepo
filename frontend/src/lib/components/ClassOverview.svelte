@@ -56,7 +56,7 @@
 				{@const standing = standingOf(st.standing)}
 				<li>
 					<a
-						href="/grades?student={st.student_id}"
+						href="/grades?student={st.student_id}&subject={overview.class_subject_id}"
 						aria-label={m.ov_open({ name: st.name })}
 						class="grid grid-cols-2 items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2.5 transition hover:bg-surface sm:grid-cols-[1fr_5.5rem_7.5rem_6rem_4.5rem_1rem]"
 					>

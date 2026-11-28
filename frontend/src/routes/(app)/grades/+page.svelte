@@ -30,12 +30,13 @@
 	import AbsenceBudget from '$lib/components/AbsenceBudget.svelte';
 	import RangeBar from '$lib/components/RangeBar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import GradeManager from '$lib/components/GradeManager.svelte';
 	import Tip from '$lib/components/Tip.svelte';
 	import { fmtGrade, fmtSigned, standingOf, categoryLabel, shortDate } from '$lib/grades.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	let stats = $derived(data.stats);
 	let overall = $derived(stats.overall);
 	let passMark = $derived(stats.scale.pass_threshold);
@@ -141,6 +142,12 @@
 		})
 	})}
 />
+
+
+{#if data.manage}
+	<!-- Lehrkraft: Noten eintragen, ändern, löschen -->
+	<GradeManager manage={data.manage} {form} />
+{/if}
 
 {#if stats.subjects.length === 0}
 	<div class="rounded-xl border border-line bg-white p-8 text-center">
