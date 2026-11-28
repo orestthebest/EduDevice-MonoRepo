@@ -1,4 +1,4 @@
-"""Tests Stundenplan-Verwaltung (V2.12, Schema V4.11).
+"""Tests Stundenplan-Verwaltung (V2.12, Schema V4.11; Raeume ueber room_id seit V4.14).
 Eigene Klasse 7S mit Gruppen (zwei parallele Faecher), eigenen Lehrkraeften und SchuelerInnen.
 Seed: Mathe 4A (alehrer) Montag 08:00-08:50 Raum A101 - wird fuer Lehrer-/Raum-Konflikte benutzt.
 Tokens werden direkt erzeugt (kein Login -> kein Rate-Limit)."""
@@ -53,9 +53,22 @@ def _setup():
                 "class_id": k.id, "cs": cs}
 
 
+def _room_id(name):
+    """V4.14: Raum ueber room_id. Gleicher Name (gross/klein egal) = gleicher Raum, sonst anlegen."""
+    if name is None:
+        return None
+    with SessionLocal() as db:
+        r = db.query(m.Room).filter(m.Room.name.ilike(name)).first()
+        if r is None:
+            r = m.Room(name=name)
+            db.add(r)
+            db.commit()
+        return r.id
+
+
 def _block(client, admin, cs, weekday, p1, p2=None, room=None):
     return client.post("/timetable", json={"class_subject_id": cs, "weekday": weekday, "period_from": p1,
-                                            "period_to": p2 or p1, "room": room}, headers=admin)
+                                            "period_to": p2 or p1, "room_id": _room_id(room)}, headers=admin)
 
 
 def test_raster(client, student):
@@ -84,11 +97,11 @@ def test_block_anlegen_und_konflikte(client, admin, teacher):
     # SchuelerIn in zwei Faechern gleichzeitig
     r = _block(client, admin, cs["INSY 7S"], "Di", 4)
     assert r.status_code == 409 and r.json()["detail"] == "Max Muster is already in Gruppe A in period 4"
-    # Raum (gross/klein egal)
+    # Raum (ueber room_id, "k22" ist derselbe Raum wie "K22")
     r = _block(client, admin, cs["INSY 7S"], "Di", 5, room="k22")
     assert r.status_code == 201                       # Periode 5 ist frei
     r = _block(client, admin, cs["Gruppe B"], "Di", 5, room="K22")
-    assert r.status_code == 409 and r.json()["detail"] == "Room k22 is already used by class 7S in period 5"
+    assert r.status_code == 409 and r.json()["detail"] == "Room K22 is already used by class 7S in period 5"
 
     # Konflikte mit alten Eintraegen ausserhalb des Rasters (Seed: alehrer Mo 08:00-08:50, Raum A101)
     with SessionLocal() as db:

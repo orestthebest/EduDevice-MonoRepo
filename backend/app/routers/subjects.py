@@ -3,26 +3,49 @@ Faecher (ersetzt frontend/src/lib/server/subjects.js).
 "Fach" in der WebApp = ein Eintrag in class_subjects (Klasse + Fach + Lehrkraft).
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+import re
+import time
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models as m
+from app.core.config import SUBJECT_IMAGE_DIR, SUBJECT_IMAGE_MAX_BYTES
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
 from app.schemas import StudentIdIn, StudentOut, SubjectCreateIn, SubjectOut
+from app.routers.users import make_avatar
 from app.services.access import (filter_subjects_for_user, own_subject_or_403, student_out,
-                                 subject_for_user_or_404, subject_query, to_subject_out)
+                                 subject_for_user_or_404, subject_query, teacher_or_admin_or_403,
+                                 to_subject_out)
+from app.services import groups as grp
 from app.services.files import delete_stored_file
 
 router = APIRouter(prefix="/subjects", tags=["Faecher"])
+IMAGE_NAME = re.compile(r"^\d+-\d+\.webp$")          # nur Namen, die die API selbst erzeugt
+
+
+def image_path(filename: str) -> Path:
+    return SUBJECT_IMAGE_DIR / Path(filename).name      # .name: niemand kommt aus dem Ordner heraus
+
+
+def delete_image_file(filename: str | None) -> None:
+    if filename:
+        try:
+            image_path(filename).unlink()
+        except FileNotFoundError:
+            pass
 
 
 @router.get("", response_model=list[SubjectOut])
 def list_subjects(db: Session = Depends(get_db), current: m.User = Depends(get_current_user)):
     rows = filter_subjects_for_user(subject_query(db), current).order_by(m.SchoolClass.name, m.Subject.name).all()
-    return [to_subject_out(r) for r in rows]
+    names = grp.class_names_map(db, [r[0].id for r in rows])
+    return [to_subject_out(r, names.get(r[0].id)) for r in rows]
 
 
 @router.get("/names", response_model=list[str])
@@ -34,28 +57,46 @@ def subject_names(db: Session = Depends(get_db), current: m.User = Depends(requi
 @router.post("", response_model=SubjectOut, status_code=201)
 def create_subject(data: SubjectCreateIn, db: Session = Depends(get_db),
                    current: m.User = Depends(require_roles("lehrkraft"))):
-    """1. Fachname suchen/anlegen  2. class_subjects anlegen  3. SchuelerInnen der Klasse eintragen."""
+    """1. Fachname suchen/anlegen  2. class_subjects anlegen  3. SchuelerInnen eintragen.
+    V4.15: group = null (ganze Klasse), X/Y (Gruppe der Klasse) oder MED/NWTK/SYT (Wahlfach).
+    Nur Wahlfaecher duerfen mehrere Klassen haben (class_ids, die Klasse class_id ist immer dabei).
+    SchuelerInnen: ganze Klasse -> alle der Klasse, X/Y -> die der Gruppe, Wahlfach -> alle mit diesem
+    Wahlfach aus allen beteiligten Klassen."""
     name = data.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Bitte einen Fachnamen eingeben")
-    if db.get(m.SchoolClass, data.class_id) is None:
+    klasse = db.get(m.SchoolClass, data.class_id)
+    if klasse is None:
         raise HTTPException(status_code=400, detail="Diese Klasse existiert nicht")
-    duplicate = HTTPException(status_code=409, detail=f'Diese Klasse hat das Fach "{name}" schon')
+    class_ids = sorted(set(data.class_ids or []) | {data.class_id})
+    if len(class_ids) > 1 and not grp.is_elective(data.group):
+        raise HTTPException(status_code=400, detail="Nur Wahlfaecher koennen mehrere Klassen haben")
+    others = db.query(m.SchoolClass).filter(m.SchoolClass.id.in_(class_ids)).all()
+    if len(others) != len(class_ids) or any(c.school_year_id != klasse.school_year_id for c in others):
+        raise HTTPException(status_code=400, detail="Eine der Klassen existiert nicht (oder anderes Schuljahr)")
+    target = f' fuer {data.group}' if data.group else ''
+    duplicate = HTTPException(status_code=409, detail=f'Diese Klasse hat das Fach "{name}"{target} schon')
     try:
         subject = db.query(m.Subject).filter(m.Subject.name == name).first()
         if subject is None:
             subject = m.Subject(name=name)
             db.add(subject)
             db.flush()
-        if db.query(m.ClassSubject).filter_by(class_id=data.class_id, subject_id=subject.id).first():
+        # gleiches Fach + gleiche Gruppe in einer der Klassen schon da? (NULL = ganze Klasse, prueft die API)
+        same = (db.query(m.ClassSubject)
+                .filter(m.ClassSubject.subject_id == subject.id,
+                        m.ClassSubject.group_name.is_(None) if data.group is None
+                        else m.ClassSubject.group_name == data.group).all())
+        if any(set(grp.class_ids_of(db, x)) & set(class_ids) for x in same):
             raise duplicate
-        cs = m.ClassSubject(class_id=data.class_id, subject_id=subject.id, teacher_id=current.id)
+        cs = m.ClassSubject(class_id=data.class_id, subject_id=subject.id, teacher_id=current.id,
+                            group_name=data.group)
         db.add(cs)
         db.flush()
-        students = (db.query(m.StudentClass.student_id)
-                    .join(m.User, m.User.id == m.StudentClass.student_id)
-                    .filter(m.StudentClass.class_id == data.class_id, m.User.role == "schueler"))
-        for (sid,) in students:
+        for cid in class_ids:
+            db.add(m.ClassSubjectClass(class_subject_id=cs.id, class_id=cid))
+        db.flush()
+        for sid in grp.members(db, cs):
             db.add(m.ClassSubjectStudent(class_subject_id=cs.id, student_id=sid))
         db.commit()
     except IntegrityError:
@@ -84,9 +125,11 @@ def delete_subject(cs_id: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=409,
                             detail="Dieses Fach hat schon Noten, Quizzes, Hausaufgaben oder einen Stundenplan")
     stored = [r[0] for r in db.query(m.Material.stored_name).filter(m.Material.class_subject_id == cs_id)]
+    image = db.get(m.ClassSubject, cs_id).image
     try:
         db.query(m.Material).filter(m.Material.class_subject_id == cs_id).delete()
         db.query(m.ClassSubjectStudent).filter(m.ClassSubjectStudent.class_subject_id == cs_id).delete()
+        db.query(m.ClassSubjectClass).filter(m.ClassSubjectClass.class_subject_id == cs_id).delete()
         db.query(m.ClassSubject).filter(m.ClassSubject.id == cs_id).delete()
         db.commit()
     except IntegrityError:   # z. B. period_grades haengen dran (kein CASCADE)
@@ -94,15 +137,20 @@ def delete_subject(cs_id: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=409, detail="Fach wird noch verwendet und kann nicht geloescht werden")
     for name in stored:
         delete_stored_file(name)
+    delete_image_file(image)
     return {"status": "geloescht", "id": cs_id, "deleted_files": len(stored)}
 
 
 # ---------------- SchuelerInnen eines Fachs (nur Lehrkraft des Fachs) ----------------
 def addable_students(db: Session, cs: m.ClassSubject) -> list[m.User]:
-    """Nur SchuelerInnen aus der Klasse des Fachs, die noch nicht eingetragen sind."""
+    """Nur SchuelerInnen aus den Klassen des Fachs, die noch nicht eingetragen sind.
+    V4.15: bei Gruppen-/Wahlfaechern niemand - die Liste ergibt sich aus der Zuordnung (PUT /classes/{id}/groups)."""
+    if cs.group_name is not None:
+        return []
     already = select(m.ClassSubjectStudent.student_id).where(m.ClassSubjectStudent.class_subject_id == cs.id)
     return (db.query(m.User).join(m.StudentClass, m.StudentClass.student_id == m.User.id)
-            .filter(m.StudentClass.class_id == cs.class_id, m.User.role == "schueler", m.User.id.not_in(already))
+            .filter(m.StudentClass.class_id.in_(grp.class_ids_of(db, cs)), m.User.role == "schueler",
+                    m.User.id.not_in(already))
             .order_by(m.User.last_name, m.User.first_name).all())
 
 
@@ -143,7 +191,59 @@ def subject_add_student(cs_id: int, data: StudentIdIn, db: Session = Depends(get
 @router.delete("/{cs_id}/students/{student_id}")
 def subject_remove_student(cs_id: int, student_id: int, db: Session = Depends(get_db),
                            current: m.User = Depends(require_roles("lehrkraft"))):
-    own_subject_or_403(db, cs_id, current)
+    cs = own_subject_or_403(db, cs_id, current)
+    if cs.group_name is not None:
+        raise HTTPException(status_code=400,
+                            detail="Bei Gruppen und Wahlfaechern aendert der Admin die Zuordnung in der Klasse")
     db.query(m.ClassSubjectStudent).filter_by(class_subject_id=cs_id, student_id=student_id).delete()
     db.commit()
     return {"status": "entfernt", "class_subject_id": cs_id, "student_id": student_id}
+
+
+# ---------------- Fachbild (V4.13) ----------------
+@router.put("/{cs_id}/image", response_model=SubjectOut)
+def upload_image(cs_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
+                 current: m.User = Depends(get_current_user)):
+    """Fachbild hochladen (Lehrkraft des Fachs oder Admin): JPG/PNG/WebP, max. 2 MB -> 256x256 WebP.
+    Der Dateiname enthaelt einen Zeitstempel, so laedt der Browser ein neues Bild sofort."""
+    cs = teacher_or_admin_or_403(db, cs_id, current)
+    data = file.file.read(SUBJECT_IMAGE_MAX_BYTES + 1)
+    if len(data) > SUBJECT_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Bild ist zu gross (max. 2 MB)")
+    if not data:
+        raise HTTPException(status_code=400, detail="Bitte ein Bild auswaehlen")
+    img = make_avatar(data)                              # gleiche Pruefung wie beim Profilbild
+
+    filename = f"{cs.id}-{time.time_ns() // 1_000_000}.webp"
+    SUBJECT_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    img.save(image_path(filename), "WEBP", quality=85)
+    old = cs.image
+    cs.image = filename
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        delete_image_file(filename)
+        raise
+    delete_image_file(old)
+    return subject_for_user_or_404(db, cs_id, current)
+
+
+@router.delete("/{cs_id}/image", status_code=204)
+def delete_image(cs_id: int, db: Session = Depends(get_db), current: m.User = Depends(get_current_user)):
+    """Fachbild entfernen (auch wenn keins da ist -> 204)."""
+    cs = teacher_or_admin_or_403(db, cs_id, current)
+    old = cs.image
+    cs.image = None
+    db.commit()
+    delete_image_file(old)
+    return Response(status_code=204)
+
+
+@router.get("/{cs_id}/image")
+def get_image(cs_id: int, db: Session = Depends(get_db), current: m.User = Depends(get_current_user)):
+    """Fachbild fuer alle, die das Fach sehen duerfen (sonst 404)."""
+    subject = subject_for_user_or_404(db, cs_id, current)
+    if not subject.image or not IMAGE_NAME.match(subject.image) or not image_path(subject.image).is_file():
+        raise HTTPException(status_code=404, detail="Bild nicht gefunden")
+    return FileResponse(image_path(subject.image), media_type="image/webp")

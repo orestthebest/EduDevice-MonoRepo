@@ -68,6 +68,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.core.database import get_db
 from app.core.security import get_current_user, role_of
+from app.services.access import get_class_subject_or_404
 from app.services import attendance_stats as att
 from app.services import final_range as fr
 from app.services import grade_stats as gs
@@ -77,7 +78,8 @@ router = APIRouter(prefix="/statistics", tags=["Notenstatistiken"])
 
 
 def _trimester_windows(db: Session) -> list[dict]:
-    """Die Trimesterzeitraeume aus der Tabelle trimesters.
+    """Die Trimesterzeitraeume aus der Tabelle trimesters, aller Schuljahre
+    (year = school_year_id); welches Schuljahr gilt, entscheiden die Aufrufer.
 
     Die Tabelle gehoert zum Schema, hat in models.py aber noch kein ORM-Modell,
     deshalb hier als einfache Abfrage. Ist sie leer, liefert die Funktion eine
@@ -86,11 +88,28 @@ def _trimester_windows(db: Session) -> list[dict]:
     """
     try:
         rows = db.execute(text(
-            "SELECT number, start_date, end_date FROM trimesters ORDER BY number"
+            "SELECT school_year_id, number, start_date, end_date FROM trimesters "
+            "ORDER BY school_year_id, number"
         )).all()
     except Exception:
         return []
-    return [{"number": r[0], "start": r[1], "end": r[2]} for r in rows]
+    return [{"year": r[0], "number": r[1], "start": r[2], "end": r[3]} for r in rows]
+
+
+def _windows_of_year(windows: list[dict], year_id) -> list[tuple]:
+    """Die Trimester eines Schuljahres als (Beginn, Ende)."""
+    return [(w["start"], w["end"]) for w in windows if w["year"] == year_id]
+
+
+def _year_now(windows: list[dict], today: date):
+    """Das laufende Schuljahr: das zuletzt begonnene; vor dem ersten das erste."""
+    starts = {}
+    for w in windows:
+        starts[w["year"]] = min(starts.get(w["year"], w["start"]), w["start"])
+    begun = [y for y, start in starts.items() if start <= today]
+    if begun:
+        return max(begun, key=starts.get)
+    return min(starts, key=starts.get, default=None)
 
 
 RECENT_OVERALL = 6          # so viele neueste Noten im Kasten "Recent grades"
@@ -374,18 +393,19 @@ def _subject_names(db: Session, cs_ids: list[int]) -> dict[int, dict]:
 
 
 def _trimesters_per_subject(db: Session, cs_ids: list[int], windows: list[dict]) -> dict[int, list]:
-    """class_subject_id -> Trimester als (Beginn, Ende), gekuerzt auf den letzten
-    Unterrichtstag der Klasse (5. Klassen: 30.04.), sonst den des Schuljahres."""
-    base = [(w["start"], w["end"]) for w in windows]
+    """class_subject_id -> Trimester des Schuljahres seiner Klasse als (Beginn, Ende),
+    gekuerzt auf den letzten Unterrichtstag der Klasse (5. Klassen: 30.04.), sonst
+    den des Schuljahres."""
     if not cs_ids:
         return {}
-    rows = (db.query(m.ClassSubject.id, m.SchoolClass.last_lesson_day, m.SchoolYear.last_lesson_day)
+    rows = (db.query(m.ClassSubject.id, m.SchoolClass.school_year_id,
+                     m.SchoolClass.last_lesson_day, m.SchoolYear.last_lesson_day)
             .join(m.SchoolClass, m.SchoolClass.id == m.ClassSubject.class_id)
             .join(m.SchoolYear, m.SchoolYear.id == m.SchoolClass.school_year_id)
             .filter(m.ClassSubject.id.in_(cs_ids))
             .all())
-    last = {cs_id: class_last or year_last for cs_id, class_last, year_last in rows}
-    return {cs_id: fr.clip_to(base, last.get(cs_id)) for cs_id in cs_ids}
+    return {cs_id: fr.clip_to(_windows_of_year(windows, year_id), class_last or year_last)
+            for cs_id, year_id, class_last, year_last in rows}
 
 
 def _class_average(db: Session, cs_id: int, exclude_student: int, tris: list):
@@ -434,6 +454,8 @@ def student_statistics(student_id: int, db: Session = Depends(get_db),
     windows = _trimester_windows(db)
     meta = _subject_names(db, sorted({g.class_subject_id for g in grades}))
     today = date.today()
+    year = _year_now(windows, today)
+    shown = [w for w in windows if w["year"] == year]      # fuer die Zeitleiste: das laufende Schuljahr
     absences = _attendance(db, student_id, sorted(meta), today)
     forecasts = _forecasts(db, student_id, show_probability=role != "schueler")
     tris = _trimesters_per_subject(db, sorted(meta), windows)
@@ -527,9 +549,9 @@ def student_statistics(student_id: int, db: Session = Depends(get_db),
         "scale": {"min": 4, "max": 10, "best": 10,
                   "pass_threshold": float(gs.PASS_THRESHOLD),
                   "fragile_below": float(gs.FRAGILE_BELOW)},
-        "has_trimesters": bool(windows),
+        "has_trimesters": bool(shown),
         "trimesters": [{"number": w["number"], "start": w["start"].isoformat(),
-                        "end": w["end"].isoformat()} for w in windows],
+                        "end": w["end"].isoformat()} for w in shown],
         "overall": {
             "raw": gs.as_float(overall),
             "rounded": None if overall is None else gs.round_grade(overall),
@@ -547,4 +569,106 @@ def student_statistics(student_id: int, db: Session = Depends(get_db),
         "insights": _insights(db, student_id,
                               set(meta) if role == "lehrkraft" else None, today),
         "subjects": subjects,
+    }
+
+
+# ---------------------------------------------------------------- Uebersicht fuer die Lehrkraft
+
+def _forecasts_for_subject(db: Session, cs_id: int) -> dict[int, dict]:
+    """Wie _forecasts, aber fuer alle SchuelerInnen EINES Fachs: student_id ->
+    Durchfall-Wahrscheinlichkeit und wahrscheinlicher Bereich. Ohne Lauf: leer."""
+    out = {}
+    try:
+        rows = db.execute(text("""
+            SELECT r.student_id, r.fail_probability
+            FROM risk_assessments r
+            WHERE r.class_subject_id = :cs
+            ORDER BY r.computed_at DESC, r.id DESC
+        """), {"cs": cs_id}).all()
+    except Exception:
+        rows = []
+    for sid, p in rows:
+        if sid not in out:                             # nur das neueste
+            out[sid] = {"fail_probability": None if p is None else float(p)}
+    try:
+        likely = db.execute(text("""
+            SELECT f.student_id, f.predicted_grade, f.predicted_low, f.predicted_high
+            FROM grade_forecasts f
+            WHERE f.class_subject_id = :cs
+              AND f.run_id = (SELECT MAX(run_id) FROM pipeline_runs WHERE status = 'success')
+        """), {"cs": cs_id}).all()
+    except Exception:
+        likely = []
+    for sid, grade, low, high in likely:
+        if sid in out and low is not None and high is not None:
+            out[sid]["likely"] = {"predicted": float(grade), "low": float(low), "high": float(high)}
+    return out
+
+
+def _risk_order(row: dict):
+    """Wer zuerst Aufmerksamkeit braucht: nicht mehr zu schaffen (Note oder ueber 30 %
+    Fehlzeit), dann hohe Durchfall-Wahrscheinlichkeit, dann niedriger Schnitt;
+    ohne Noten am Ende."""
+    raw = row["current"]["raw"]
+    lost = (row["possible"]["status"] == "fail_unavoidable"
+            or (row["absence"] or {}).get("status") == "not_assessable")
+    return (not lost, -(row["fail_probability"] or 0), raw is None, raw if raw is not None else 0, row["name"])
+
+
+@router.get("/class-subject/{cs_id}")
+def class_subject_overview(cs_id: int, db: Session = Depends(get_db),
+                           current: m.User = Depends(get_current_user)):
+    """Alle eingetragenen SchuelerInnen eines Fachs auf einen Blick, wer am meisten
+    Aufmerksamkeit braucht zuerst. Nur die Lehrkraft dieses Fachs und Admins."""
+    cs = get_class_subject_or_404(db, cs_id)
+    role = role_of(current)
+    if role == "schueler" or (role == "lehrkraft" and cs.teacher_id != current.id):
+        raise HTTPException(status_code=403, detail="Nur die Lehrkraft dieses Fachs darf das")
+
+    today = date.today()
+    t = _trimesters_per_subject(db, [cs_id], _trimester_windows(db)).get(cs_id, [])
+    students = (db.query(m.User)
+                .join(m.ClassSubjectStudent, m.ClassSubjectStudent.student_id == m.User.id)
+                .filter(m.ClassSubjectStudent.class_subject_id == cs_id).all())
+    marks_of = defaultdict(list)
+    for g in db.query(m.Grade).filter(m.Grade.class_subject_id == cs_id):
+        marks_of[g.student_id].append(gs.Mark(g.category, g.value, g.weight, g.date))
+    forecasts = _forecasts_for_subject(db, cs_id)
+
+    rows = []
+    for s in students:
+        marks = marks_of.get(s.id, [])
+        raw = _raw_grade(marks, t)
+        possible = fr.final_range([(mk.component, mk.value, mk.weight, mk.date) for mk in marks], t, today)
+        absence = _attendance(db, s.id, [cs_id], today).get(cs_id)
+        last = max((mk.date for mk in marks), default=None)
+        f = forecasts.get(s.id, {})
+        rows.append({
+            "student_id": s.id,
+            "name": f"{s.first_name} {s.last_name}",
+            "n_marks": len(marks),
+            "last_mark": None if last is None else last.isoformat(),
+            "current": {"raw": gs.as_float(raw), "rounded": None if raw is None else gs.round_grade(raw)},
+            "standing": gs.standing(raw),
+            "possible": {"low": gs.as_float(possible.low), "high": gs.as_float(possible.high),
+                         "status": possible.status},
+            "likely": f.get("likely"),
+            "fail_probability": f.get("fail_probability"),
+            "absence": None if absence is None else {"rate": absence["rate"], "status": absence["status"]},
+        })
+    rows.sort(key=_risk_order)
+
+    graded = [Decimal(str(r["current"]["raw"])) for r in rows if r["current"]["raw"] is not None]
+    return {
+        "class_subject_id": cs_id,
+        "as_of": today.isoformat(),
+        "summary": {
+            "n_students": len(rows),
+            "n_graded": len(graded),
+            "class_mean": gs.as_float(gs.mean(graded)),
+            "n_failing": sum(1 for r in rows if r["standing"] == "failing"),
+            "n_fragile": sum(1 for r in rows if r["standing"] == "fragile"),
+            "n_secured": sum(1 for r in rows if r["possible"]["status"] == "secured_pass"),
+        },
+        "students": rows,
     }

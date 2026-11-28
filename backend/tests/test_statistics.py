@@ -123,3 +123,68 @@ def test_forecast_likely_range_and_probability_by_role():
         db.close()
     assert teacher["fail_probability"] == 0.41 and "fail_probability" not in student
     assert student["likely"] == {"predicted": 5.4, "low": 4.6, "high": 6.5, "model_version": "p"}  # Lauf 902
+
+
+# ---------------------------------------------------------------- Trimester je Schuljahr
+
+def test_trimester_nur_aus_dem_eigenen_schuljahr():
+    from app.routers.statistics import _windows_of_year, _year_now
+    windows = [{"year": 1, "number": 1, "start": date(2025, 9, 8), "end": date(2025, 12, 5)},
+               {"year": 1, "number": 2, "start": date(2025, 12, 9), "end": date(2026, 3, 20)},
+               {"year": 2, "number": 1, "start": date(2026, 9, 7), "end": date(2026, 12, 4)},
+               {"year": 2, "number": 2, "start": date(2026, 12, 7), "end": date(2027, 3, 19)}]
+    assert _windows_of_year(windows, 2) == [(date(2026, 9, 7), date(2026, 12, 4)),
+                                            (date(2026, 12, 7), date(2027, 3, 19))]
+    assert _year_now(windows, date(2026, 11, 27)) == 2          # das zuletzt begonnene
+    assert _year_now(windows, date(2026, 7, 10)) == 1           # Sommerferien: noch das alte
+    assert _year_now(windows, date(2025, 1, 1)) == 1            # vor allem: das erste
+    assert _year_now([], date(2026, 11, 27)) is None
+
+
+def test_fach_bekommt_die_trimester_seines_schuljahres():
+    """Mathe 4A (class_subject 1) gehoert zum Schuljahr 1; Schuljahr 99 darf nicht mitzaehlen."""
+    from app.core.database import SessionLocal
+    from app.routers.statistics import _trimesters_per_subject
+    windows = [{"year": 99, "number": 1, "start": date(2025, 9, 8), "end": date(2025, 12, 5)},
+               {"year": 1, "number": 1, "start": date(2026, 9, 7), "end": date(2026, 12, 4)},
+               {"year": 1, "number": 2, "start": date(2026, 12, 7), "end": date(2027, 3, 19)}]
+    db = SessionLocal()
+    try:
+        tris = _trimesters_per_subject(db, [1], windows)
+    finally:
+        db.close()
+    assert [start for start, _ in tris[1]] == [date(2026, 9, 7), date(2026, 12, 7)]
+
+# ---------------------------------------------------------------- Uebersicht fuer die Lehrkraft
+
+def test_uebersicht_fuer_die_lehrkraft(client, teacher):
+    r = client.get("/statistics/class-subject/1", headers=teacher)
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert o["summary"]["n_students"] == len(o["students"]) >= 1
+    me = next(s for s in o["students"] if s["student_id"] == 3)        # tschueler, Mathe 4A
+    assert me["n_marks"] >= 1 and me["current"]["raw"] is not None
+    assert me["possible"]["status"] in ("secured_pass", "undecided", "fail_unavoidable")
+    assert {"likely", "fail_probability", "absence", "last_mark", "standing"} <= me.keys()
+
+
+def test_uebersicht_nicht_fuer_schueler(client, student):
+    assert client.get("/statistics/class-subject/1", headers=student).status_code == 403
+
+
+def test_uebersicht_unbekanntes_fach(client, teacher):
+    assert client.get("/statistics/class-subject/9999", headers=teacher).status_code == 404
+
+
+def test_reihenfolge_wer_zuerst_hilfe_braucht():
+    from app.routers.statistics import _risk_order
+
+    def row(name, raw, p=None, status="undecided", absence=None):
+        return {"name": name, "current": {"raw": raw}, "fail_probability": p, "possible": {"status": status},
+                "absence": absence and {"rate": 0.35, "status": absence}}
+
+    rows = [row("ok", 8.0, 0.02), row("keine Noten", None), row("riskant", 5.1, 0.6),
+            row("verloren", 4.1, 0.9, "fail_unavoidable"), row("knapp", 5.0, 0.6),
+            row("zu oft gefehlt", 9.0, 0.05, absence="not_assessable")]
+    assert [r["name"] for r in sorted(rows, key=_risk_order)] == [
+        "verloren", "zu oft gefehlt", "knapp", "riskant", "ok", "keine Noten"]
