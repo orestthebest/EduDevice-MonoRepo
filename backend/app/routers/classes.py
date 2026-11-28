@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.core.database import get_db
 from app.core.security import require_roles, role_of
-from app.schemas import ClassOut, ClassTeacherIn, StudentIdIn, StudentOut
+from app.schemas import ClassOut, ClassTeacherIn, GroupAssignment, GroupsIn, StudentIdIn, StudentOut
+from app.services import groups as grp
 from app.services.access import student_out
 
 router = APIRouter(prefix="/classes", tags=["Klassen"])
@@ -90,14 +91,16 @@ def class_assignable(class_id: int, db: Session = Depends(get_db),
 @router.post("/{class_id}/students", status_code=201)
 def add_student(class_id: int, data: StudentIdIn, db: Session = Depends(get_db),
                 current: m.User = Depends(require_roles("admin"))):
-    """SchuelerIn in die Klasse + automatisch in alle Faecher der Klasse (eine Transaktion)."""
+    """SchuelerIn in die Klasse + automatisch in alle Faecher der Klasse (eine Transaktion).
+    V4.15: nur in die Faecher fuer die ganze Klasse - Gruppe und Wahlfach kommen erst mit PUT .../groups."""
     c = class_or_404(db, class_id)
     if data.student_id not in {u.id for u in assignable_students(db, c.school_year_id)}:
         raise HTTPException(status_code=400,
                             detail="SchuelerIn nicht gefunden oder in diesem Schuljahr schon in einer Klasse")
     try:
         db.add(m.StudentClass(student_id=data.student_id, class_id=class_id))
-        for (cs_id,) in db.query(m.ClassSubject.id).filter(m.ClassSubject.class_id == class_id):
+        for (cs_id,) in db.query(m.ClassSubject.id).filter(m.ClassSubject.class_id == class_id,
+                                                           m.ClassSubject.group_name.is_(None)):
             if not db.query(m.ClassSubjectStudent).filter_by(class_subject_id=cs_id,
                                                              student_id=data.student_id).first():
                 db.add(m.ClassSubjectStudent(class_subject_id=cs_id, student_id=data.student_id))
@@ -111,10 +114,11 @@ def add_student(class_id: int, data: StudentIdIn, db: Session = Depends(get_db),
 @router.delete("/{class_id}/students/{student_id}")
 def remove_student(class_id: int, student_id: int, db: Session = Depends(get_db),
                    current: m.User = Depends(require_roles("admin"))):
-    """SchuelerIn aus der Klasse + aus allen Faechern dieser Klasse (eine Transaktion)."""
+    """SchuelerIn aus der Klasse + aus allen Faechern dieser Klasse (eine Transaktion).
+    V4.15: auch aus Wahlfaechern, an denen die Klasse beteiligt ist."""
     class_or_404(db, class_id)
     try:
-        cs_ids = select(m.ClassSubject.id).where(m.ClassSubject.class_id == class_id)
+        cs_ids = select(m.ClassSubject.id).where(grp.subjects_of_class(class_id))
         db.query(m.ClassSubjectStudent).filter(
             m.ClassSubjectStudent.student_id == student_id,
             m.ClassSubjectStudent.class_subject_id.in_(cs_ids)).delete(synchronize_session=False)
@@ -124,3 +128,41 @@ def remove_student(class_id: int, student_id: int, db: Session = Depends(get_db)
         db.rollback()
         raise
     return {"status": "entfernt", "class_id": class_id, "student_id": student_id}
+
+
+# ---------------- Gruppe X/Y + Wahlfach pro SchuelerIn (V4.15) ----------------
+def groups_of(db: Session, class_id: int) -> list[GroupAssignment]:
+    rows = (db.query(m.StudentClass).join(m.User, m.User.id == m.StudentClass.student_id)
+            .filter(m.StudentClass.class_id == class_id, m.User.role == "schueler")
+            .order_by(m.User.last_name, m.User.first_name).all())
+    return [GroupAssignment(student_id=r.student_id, group=r.split_group, elective=r.elective) for r in rows]
+
+
+@router.get("/{class_id}/groups", response_model=list[GroupAssignment])
+def get_groups(class_id: int, db: Session = Depends(get_db), current: m.User = Depends(require_roles("admin"))):
+    """Gruppe (X/Y) und Wahlfach aller SchuelerInnen der Klasse (null = keine)."""
+    class_or_404(db, class_id)
+    return groups_of(db, class_id)
+
+
+@router.put("/{class_id}/groups", response_model=list[GroupAssignment])
+def set_groups(class_id: int, data: GroupsIn, db: Session = Depends(get_db),
+               current: m.User = Depends(require_roles("admin"))):
+    """Speichert die Zuordnung aller angegebenen SchuelerInnen auf einmal (nicht genannte bleiben gleich)
+    und traegt sie danach automatisch in die passenden Gruppen- und Wahlfach-Faecher ein bzw. aus."""
+    class_or_404(db, class_id)
+    rows = {r.student_id: r for r in db.query(m.StudentClass).filter(m.StudentClass.class_id == class_id)}
+    unknown = [a.student_id for a in data.assignments if a.student_id not in rows]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"SchuelerIn {unknown[0]} ist nicht in dieser Klasse")
+    try:
+        for a in data.assignments:
+            rows[a.student_id].split_group = a.group
+            rows[a.student_id].elective = a.elective
+        db.flush()
+        grp.sync_class(db, class_id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return groups_of(db, class_id)

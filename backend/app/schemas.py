@@ -309,6 +309,7 @@ class TimetableOut(BaseModel):
     weekday: str
     start_time: str
     end_time: str
+    room_id: Optional[int] = None         # V4.14
     room: Optional[str] = None
     period: Optional[int] = None          # V4.11: None = Uhrzeit passt nicht ins Raster
 
@@ -321,7 +322,9 @@ class TimetableRowOut(BaseModel):
     period: Optional[int] = None
     start_time: str
     end_time: str
-    room: Optional[str] = None
+    room_id: Optional[int] = None         # V4.14
+    room: Optional[str] = None            # Raumname
+    group: Optional[str] = None           # V4.15
     subject: str
     teacher: str                          # Nachname der Lehrkraft
     teacher_username: str
@@ -332,7 +335,7 @@ class TimetableCreateIn(BaseModel):
     weekday: Literal["Mo", "Di", "Mi", "Do", "Fr"]
     period_from: int = Field(ge=1, le=11)
     period_to: int = Field(ge=1, le=11)
-    room: Optional[str] = Field(default=None, max_length=50)
+    room_id: Optional[int] = None         # V4.14: Raum aus GET /rooms (statt Freitext)
 
     @model_validator(mode="after")
     def _reihenfolge(self):
@@ -352,7 +355,9 @@ class WeekLessonOut(BaseModel):
     class_name: str
     teacher: str
     teacher_username: str
+    room_id: Optional[int] = None         # V4.14
     room: Optional[str] = None
+    group: Optional[str] = None           # V4.15: X / Y / Wahlfach, null = ganze Klasse
     cancelled: bool
 
 
@@ -425,11 +430,28 @@ class SubjectOut(BaseModel):
     teacher_name: str
     file_count: int
     student_count: int
+    image: Optional[str] = None  # V4.13: Dateiname mit Zeitstempel (wechselt bei neuem Bild), sonst null
+    group: Optional[str] = None  # V4.15: X / Y / MED / NWTK / SYT, null = ganze Klasse
+    class_names: list[str] = []  # V4.15: alle beteiligten Klassen (Wahlfach: mehrere)
 
 
 class SubjectCreateIn(BaseModel):
     class_id: int
     name: str = Field(min_length=1, max_length=150)
+    group: Optional[Literal[models.SUBJECT_GROUPS]] = None          # type: ignore[valid-type]  # V4.15
+    class_ids: Optional[list[int]] = Field(default=None, max_length=20)  # V4.15: nur bei Wahlfaechern mehrere
+
+
+class GroupAssignment(BaseModel):
+    """V4.15: Gruppe X/Y und Wahlfach einer SchuelerIn (null = keine)."""
+    student_id: int
+    group: Optional[Literal[models.SPLIT_GROUPS]] = None             # type: ignore[valid-type]
+    elective: Optional[Literal[models.ELECTIVES]] = None             # type: ignore[valid-type]
+
+
+class GroupsIn(BaseModel):
+    """PUT /classes/{id}/groups"""
+    assignments: list[GroupAssignment] = Field(max_length=200)
 
 
 # ---------------- Materialien ----------------
@@ -600,3 +622,20 @@ class AttemptOut(BaseModel):
     score: int
     max_score: Optional[int]
     submitted_at: Optional[datetime]
+
+
+# ---------------- Raeume (V4.14) ----------------
+class RoomIn(BaseModel):
+    """POST /rooms, PUT /rooms/{id}"""
+    name: str = Field(min_length=1, max_length=50)
+    capacity: Optional[int] = Field(default=None, ge=1, le=500)
+
+
+class RoomOut(BaseModel):
+    id: int
+    name: str
+    capacity: Optional[int] = None
+
+
+class RoomAvailabilityOut(RoomOut):
+    taken_by: Optional[str] = None        # Klassenname, wenn der Raum in einer der Stunden belegt ist

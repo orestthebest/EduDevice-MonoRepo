@@ -101,7 +101,7 @@ def has_attendance(db: Session, entry_id: int) -> bool:
 
 # ---------------- Konflikte ----------------
 def find_conflict(db: Session, cs: m.ClassSubject, weekday: str, periods: list[int],
-                  room: Optional[str], today: date) -> Optional[str]:
+                  room_id: Optional[int], today: date) -> Optional[str]:
     """Erster Konflikt als englischer Satz fuer den Admin (Orest zeigt ihn 1:1 an), sonst None.
     Geprueft wird ueber ueberlappende Uhrzeiten, damit auch alte Eintraege ausserhalb des Rasters zaehlen.
     Parallele Faecher derselben Klasse (Gruppen) sind erlaubt, solange sich weder Lehrkraft,
@@ -120,7 +120,6 @@ def find_conflict(db: Session, cs: m.ClassSubject, weekday: str, periods: list[i
 
     mine = students_of(cs.id)
     enrolled_cache: dict[int, set[int]] = {}
-    room_key = room.lower() if room else None
 
     for p in periods:
         start, end = PERIODS[p]
@@ -131,7 +130,7 @@ def find_conflict(db: Session, cs: m.ClassSubject, weekday: str, periods: list[i
                 return f"{subject_name} for class {class_name} already has a lesson on {weekday} in period {p}"
             if other_cs.teacher_id == cs.teacher_id:
                 return f"{teacher} already teaches class {class_name} in period {p}"
-            if room_key and entry.room and entry.room.lower() == room_key:
+            if room_id is not None and entry.room_id == room_id:          # V4.14: ueber room_id
                 return f"Room {entry.room} is already used by class {class_name} in period {p}"
             if other_cs.id not in enrolled_cache:
                 enrolled_cache[other_cs.id] = students_of(other_cs.id)
@@ -141,3 +140,21 @@ def find_conflict(db: Session, cs: m.ClassSubject, weekday: str, periods: list[i
                      .order_by(m.User.last_name, m.User.first_name).first())
                 return f"{s.first_name} {s.last_name} is already in {subject_name} in period {p}"
     return None
+
+
+# ---------------- Raumbelegung (V4.14) ----------------
+def rooms_taken(db: Session, weekday: str, periods: list[int], today: date,
+                ignore: set[int] = frozenset()) -> dict[int, str]:
+    """room_id -> Klassenname fuer alle Raeume, die am Wochentag in einer dieser Perioden belegt sind.
+    Zaehlt nur Eintraege, die heute oder spaeter noch gelten. ignore = timetable-IDs, die nicht zaehlen."""
+    rows = (db.query(TE.id, TE.room_id, TE.start_time, TE.end_time, m.SchoolClass.name)
+            .join(m.ClassSubject, m.ClassSubject.id == TE.class_subject_id)
+            .join(m.SchoolClass, m.SchoolClass.id == m.ClassSubject.class_id)
+            .filter(TE.weekday == weekday, TE.room_id.isnot(None), active_from(today)).all())
+    taken: dict[int, str] = {}
+    for entry_id, room_id, start, end, class_name in rows:
+        if entry_id in ignore or room_id in taken:
+            continue
+        if any(overlaps(PERIODS[p][0], PERIODS[p][1], start, end) for p in periods):
+            taken[room_id] = class_name
+    return taken

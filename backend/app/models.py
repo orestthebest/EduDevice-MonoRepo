@@ -1,5 +1,5 @@
 """
-EduDevice REST-API - Datenbankmodelle (ORM), Schema V4.14
+EduDevice REST-API - Datenbankmodelle (ORM), Schema V4.17
 Bildet die Tabellen aus Joriks Schema V4 ab, die von der API benutzt werden.
 Die Tabellen werden NICHT von der API erzeugt - das macht das SQL-Schema.
 """
@@ -10,6 +10,7 @@ from sqlalchemy import (
     Column, Integer, SmallInteger, String, Text, DateTime, Date, Time, Boolean,
     DECIMAL, ForeignKey, Enum, TIMESTAMP, func, UniqueConstraint,
 )
+from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 
@@ -29,6 +30,10 @@ EXCUSE_STATUS = ("pending", "accepted", "rejected")
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr")
 # V4.8: Arten von Kalendertagen (nur Tage, die vom normalen Wochenplan abweichen)
 CALENDAR_DAY_TYPES = ("holiday", "autonomous_day", "break", "swapped_timetable", "info")
+# V4.15: Gruppen. X/Y ist fix pro Klasse, das Wahlfach fix pro SchuelerIn (geht ueber mehrere Klassen)
+SPLIT_GROUPS = ("X", "Y")
+ELECTIVES = ("MED", "NWTK", "SYT")
+SUBJECT_GROUPS = SPLIT_GROUPS + ELECTIVES
 
 
 # ---------------- Benutzer ----------------
@@ -95,6 +100,8 @@ class StudentClass(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     class_id = Column(Integer, ForeignKey("classes.id"), nullable=False)
+    split_group = Column(Enum(*SPLIT_GROUPS, name="split_group"), nullable=True)   # V4.15: X / Y
+    elective = Column(Enum(*ELECTIVES, name="elective"), nullable=True)            # V4.15: MED / NWTK / SYT
 
 
 class Subject(Base):
@@ -106,11 +113,22 @@ class Subject(Base):
 class ClassSubject(Base):
     """Welche Lehrkraft unterrichtet welches Fach in welcher Klasse."""
     __tablename__ = "class_subjects"
-    __table_args__ = (UniqueConstraint("class_id", "subject_id", name="uq_class_subject"),)
+    # V4.15: eindeutig pro Gruppe. NULL (ganze Klasse) zaehlt in MySQL nicht als doppelt -> prueft die API
+    __table_args__ = (UniqueConstraint("class_id", "subject_id", "group_name", name="uq_class_subject_group"),)
     id = Column(Integer, primary_key=True, autoincrement=True)
-    class_id = Column(Integer, ForeignKey("classes.id"), nullable=False)
+    class_id = Column(Integer, ForeignKey("classes.id"), nullable=False)   # bei Wahlfaechern die "Hauptklasse"
     subject_id = Column(Integer, ForeignKey("subjects.id"), nullable=False)
     teacher_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    image = Column(String(255), nullable=True)          # V4.13: Fachbild, Dateiname in uploads/subjects
+    group_name = Column(Enum(*SUBJECT_GROUPS, name="subject_group"), nullable=True)   # V4.15: NULL = ganze Klasse
+
+
+class ClassSubjectClass(Base):
+    """V4.15: alle Klassen, die an einem Fach beteiligt sind (Wahlfach: 5A + 5B sitzen zusammen in MED).
+    Die Hauptklasse class_subjects.class_id zaehlt immer dazu, auch wenn hier keine Zeile steht."""
+    __tablename__ = "class_subject_classes"
+    class_subject_id = Column(Integer, ForeignKey("class_subjects.id", ondelete="CASCADE"), primary_key=True)
+    class_id = Column(Integer, ForeignKey("classes.id", ondelete="CASCADE"), primary_key=True)
 
 
 class ClassSubjectStudent(Base):
@@ -138,6 +156,14 @@ class Material(Base):
 
 
 # ---------------- Stundenplan / Anwesenheit ----------------
+class Room(Base):
+    """V4.14: Raeume als eigene Tabelle (vorher Freitext timetable.room)."""
+    __tablename__ = "rooms"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(50), nullable=False, unique=True)
+    capacity = Column(Integer, nullable=True)
+
+
 class TimetableEntry(Base):
     __tablename__ = "timetable"
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -145,9 +171,15 @@ class TimetableEntry(Base):
     weekday = Column(Enum(*WEEKDAYS, name="weekday"), nullable=False)
     start_time = Column(Time, nullable=False)
     end_time = Column(Time, nullable=False)
-    room = Column(String(50))
+    room_id = Column(Integer, ForeignKey("rooms.id"), nullable=True)          # V4.14
+    room_ref = relationship(Room, lazy="joined")
     valid_from = Column(Date, nullable=False, default=date_type(2000, 1, 1))   # V4.11 (Seed ohne Angabe: gilt immer)
     valid_to = Column(Date, nullable=True)                                    # V4.11: NULL = offen
+
+    @property
+    def room(self):
+        """Raumname wie frueher (z. B. fuer die Anwesenheit), None wenn kein Raum eingetragen ist."""
+        return self.room_ref.name if self.room_ref is not None else None
 
 
 class Lesson(Base):
