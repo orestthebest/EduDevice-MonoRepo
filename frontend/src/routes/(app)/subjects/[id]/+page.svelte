@@ -6,6 +6,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import SubjectIcon from '$lib/components/SubjectIcon.svelte';
 	import ClassOverview from '$lib/components/ClassOverview.svelte';
+	import ClassGradeSheet from '$lib/components/ClassGradeSheet.svelte';
 	import { subjectTarget } from '$lib/groups.js';
 
 	let { data, form } = $props();
@@ -52,6 +53,7 @@
 	const tabs = $derived([
 		['materials', m.materials(), data.materials.length],
 		...(data.overview ? [['overview', m.ov_tab(), data.overview.students.length]] : []),
+		['entry', m.ge_tab(), null],
 		['students', m.students(), data.students.length]
 	]);
 
@@ -134,7 +136,7 @@
 
 {#if canEdit}
 	<!-- Tabs: Materials | Students -->
-	<div class="mb-3 inline-flex gap-0.5 rounded-lg border border-line bg-white p-0.5">
+	<div class="mb-3 inline-flex flex-wrap gap-0.5 rounded-lg border border-line bg-white p-0.5">
 		{#each tabs as [key, label, count] (key)}
 			<button
 				type="button"
@@ -143,7 +145,9 @@
 				{tab === key ? 'bg-accent-light text-accent-dark' : 'text-subtle hover:bg-surface hover:text-navy'}"
 			>
 				{label}
-				<span class="rounded-md px-1.5 text-xs {tab === key ? 'bg-white/70' : 'bg-surface'}">{count}</span>
+				{#if count != null}
+					<span class="rounded-md px-1.5 text-xs {tab === key ? 'bg-white/70' : 'bg-surface'}">{count}</span>
+				{/if}
 			</button>
 		{/each}
 	</div>
@@ -271,6 +275,10 @@
 		</section>
 	{/if}
 </div>
+
+{:else if tab === 'entry'}
+	<!-- Noten für die ganze Klasse eintragen (nur Lehrer des Fachs) -->
+	<ClassGradeSheet students={data.students} {form} />
 
 {:else if tab === 'overview'}
 	<!-- Wie die Klasse steht (nur Lehrer des Fachs) -->

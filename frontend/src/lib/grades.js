@@ -81,6 +81,38 @@ export function categoryLabel(key) {
 	return CATEGORY_LABEL[key] ?? key;
 }
 
+/** Reihenfolge der Notenarten in Auswahllisten (Schularbeit zuerst, am häufigsten) */
+export const CATEGORIES = [
+	'schularbeit', 'mini_test', 'oral', 'homework', 'classwork',
+	'presentation', 'participation', 'behaviour', 'project'
+];
+
+/** Schularbeit und Projekt: nur ganze Noten (prüft auch die API) */
+export const WHOLE_ONLY = ['schularbeit', 'project'];
+
+/** Passt der Wert zur Notenart? 4–10, halbe Schritte; Schularbeit/Projekt nur ganz */
+export function validGrade(category, value) {
+	if (!Number.isFinite(value) || value < SCALE_MIN || value > SCALE_MAX) return false;
+	return WHOLE_ONLY.includes(category) ? Number.isInteger(value) : Number.isInteger(value * 2);
+}
+
+// Prozent -> Note bei der Schularbeit: 4 bis 50 %, 5 bis 56 %, 6 bis 62 %, 7 bis 71 %,
+// 8 bis 81 %, 9 bis 91 %, darüber 10 (gleiche Grenzen wie dsp/src/rules.py)
+const PERCENT_BANDS = [[51, 4], [57, 5], [63, 6], [72, 7], [82, 8], [92, 9]];
+
+export function gradeFromPercent(percent) {
+	for (const [lowerBoundOfNext, grade] of PERCENT_BANDS) {
+		if (percent < lowerBoundOfNext) return grade;
+	}
+	return 10;
+}
+
+/** Eingabe mit Komma oder Punkt -> Zahl ("7,5" -> 7.5); leer -> NaN */
+export function parseNumber(text) {
+	const t = `${text ?? ''}`.trim().replace(',', '.');
+	return t === '' ? NaN : Number(t);
+}
+
 /** Datum kurz: "2027-01-20" -> "20 Jan" */
 export function shortDate(iso) {
 	return new Date(iso).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short' });

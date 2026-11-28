@@ -62,7 +62,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
+from sqlalchemy import and_, text
 from sqlalchemy.orm import Session
 
 from app import models as m
@@ -114,6 +114,7 @@ def _year_now(windows: list[dict], today: date):
 
 RECENT_OVERALL = 6          # so viele neueste Noten im Kasten "Recent grades"
 NEW_DAYS = 7                # Noten der letzten 7 Tage bekommen die Markierung "new"
+CHANGES_DAYS = 14           # geaenderte oder geloeschte Noten so lange anzeigen
 INSIGHTS_SHOWN = 3          # so viele Beobachtungen pro Woche
 INSIGHTS_MAX_AGE_DAYS = 13  # aeltere Wochen werden nicht mehr gezeigt (Lauf ausgefallen)
 
@@ -176,6 +177,47 @@ def _recent_overall(grades, meta: dict, today: date, tris: dict) -> list[dict]:
             "date": g.date.isoformat(),
             "is_new": (today - g.date).days < NEW_DAYS,
             "effect": effect,
+        })
+    return out
+
+
+def _grade_changes(db: Session, student_id: int, teacher_id, include_hidden: bool, today: date) -> list[dict]:
+    """Geaenderte und geloeschte Noten der letzten CHANGES_DAYS Tage, neueste zuerst.
+    SchuelerInnen sehen nur die, deren alter Wert laenger als eine Stunde stand;
+    Lehrkraefte nur ihre Faecher, dafuer auch die gleich korrigierten.
+    new_value ist der Wert, den die Note JETZT hat (auch nach weiteren Korrekturen)."""
+    try:
+        q = (db.query(m.GradeChange, m.Subject.name, m.Grade.value)
+             .join(m.ClassSubject, m.GradeChange.class_subject_id == m.ClassSubject.id)
+             .join(m.Subject, m.ClassSubject.subject_id == m.Subject.id)
+             .outerjoin(m.Grade, and_(m.Grade.id == m.GradeChange.grade_id,
+                                      m.Grade.student_id == m.GradeChange.student_id))
+             .filter(m.GradeChange.student_id == student_id,
+                     m.GradeChange.changed_at >= today - timedelta(days=CHANGES_DAYS)))
+        if not include_hidden:
+            q = q.filter(m.GradeChange.shown_to_student.is_(True))
+        if teacher_id is not None:
+            q = q.filter(m.ClassSubject.teacher_id == teacher_id)
+        rows = q.order_by(m.GradeChange.changed_at.desc(), m.GradeChange.id.desc()).limit(RECENT_OVERALL).all()
+    except Exception:                      # Tabelle noch nicht angelegt (Migration V4.14)
+        db.rollback()
+        return []
+    out = []
+    for c, subject_name, value_now in rows:
+        if c.action == "deleted":
+            new_value = None
+        else:
+            new_value = float(value_now if value_now is not None else c.new_value)
+        out.append({
+            "action": c.action,
+            "class_subject_id": c.class_subject_id,
+            "subject_name": subject_name,
+            "category": c.new_category or c.old_category,
+            "old_value": float(c.old_value),
+            "new_value": new_value,
+            "date": (c.new_date or c.old_date).isoformat(),
+            "changed_at": c.changed_at.isoformat(),
+            "shown_to_student": bool(c.shown_to_student),
         })
     return out
 
@@ -566,6 +608,8 @@ def student_statistics(student_id: int, db: Session = Depends(get_db),
         "model": {"updated_at": _last_run(db)},
         "notices": _notices(subjects),
         "recent_overall": _recent_overall(grades, meta, today, tris),
+        "changes": _grade_changes(db, student_id, current.id if role == "lehrkraft" else None,
+                                  include_hidden=role != "schueler", today=today),
         "insights": _insights(db, student_id,
                               set(meta) if role == "lehrkraft" else None, today),
         "subjects": subjects,

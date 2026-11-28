@@ -1,5 +1,5 @@
 """
-EduDevice REST-API - Datenbankmodelle (ORM), Schema V4.15
+EduDevice REST-API - Datenbankmodelle (ORM), Schema V4.17
 Bildet die Tabellen aus Joriks Schema V4 ab, die von der API benutzt werden.
 Die Tabellen werden NICHT von der API erzeugt - das macht das SQL-Schema.
 """
@@ -262,6 +262,30 @@ class Grade(Base):
     date = Column(Date, nullable=False)
     homework_id = Column(Integer, ForeignKey("homework.id"), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+
+# V4.14: jede Aenderung und Loeschung einer Note (fuer SchuelerInnen und zur Kontrolle)
+GRADE_CHANGE_ACTIONS = ("updated", "deleted")
+
+
+class GradeChange(Base):
+    __tablename__ = "grade_changes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    grade_id = Column(Integer, nullable=False)          # kein Fremdschluessel: die Note kann geloescht sein
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    class_subject_id = Column(Integer, ForeignKey("class_subjects.id"), nullable=False)
+    action = Column(Enum(*GRADE_CHANGE_ACTIONS, name="grade_change_action"), nullable=False)
+    old_category = Column(String(20), nullable=False)
+    old_value = Column(DECIMAL(3, 1), nullable=False)
+    old_weight = Column(DECIMAL(4, 2), nullable=False)
+    old_date = Column(Date, nullable=False)
+    new_category = Column(String(20), nullable=True)    # bei "deleted" leer
+    new_value = Column(DECIMAL(3, 1), nullable=True)
+    new_weight = Column(DECIMAL(4, 2), nullable=True)
+    new_date = Column(Date, nullable=True)
+    changed_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    changed_at = Column(DateTime, nullable=False, server_default=func.now())
+    shown_to_student = Column(Boolean, nullable=False)  # False: gleich wieder korrigiert
 
 
 # ---------------- Quiz (V4.4) ----------------
