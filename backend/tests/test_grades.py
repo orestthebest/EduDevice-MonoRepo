@@ -116,3 +116,24 @@ def test_schueler_darf_nicht_aendern_oder_loeschen(client, teacher, student):
     gid = _new_grade(client, teacher)
     assert client.patch(f"/grades/{gid}", json={"value": 10}, headers=student).status_code == 403
     assert client.delete(f"/grades/{gid}", headers=student).status_code == 403
+
+
+# ---------------------------------------------------------------- was SchuelerInnen davon sehen
+
+def test_schueler_sieht_nur_aenderungen_an_noten_die_schon_standen(client, teacher, student):
+    old = _new_grade(client, teacher, category="presentation", value=4.5)
+    _make_old(old)
+    client.patch(f"/grades/{old}", json={"value": 9.5}, headers=teacher)
+    client.patch(f"/grades/{old}", json={"value": 10}, headers=teacher)       # gleich nachkorrigiert
+    fresh = _new_grade(client, teacher, category="presentation", value=5.5)
+    client.delete(f"/grades/{fresh}", headers=teacher)                       # Tippfehler, sofort weg
+
+    seen = [c for c in client.get("/statistics/student/3", headers=student).json()["changes"]
+            if c["category"] == "presentation"]
+    assert [(c["action"], c["old_value"], c["new_value"]) for c in seen] == [("updated", 4.5, 10)]
+    assert seen[0]["subject_name"] and seen[0]["shown_to_student"] is True    # 10 = Wert jetzt
+
+    for_teacher = [c for c in client.get("/statistics/student/3", headers=teacher).json()["changes"]
+                   if c["category"] == "presentation"]
+    assert {(c["action"], c["shown_to_student"]) for c in for_teacher} == {
+        ("updated", True), ("updated", False), ("deleted", False)}

@@ -41,6 +41,7 @@
 	let passMark = $derived(stats.scale.pass_threshold);
 	let notices = $derived(stats.notices ?? []);
 	let recent = $derived(stats.recent_overall ?? []);
+	let changes = $derived(stats.changes ?? []);
 	let insights = $derived(stats.insights ?? []);
 	let serious = $derived(notices.some((n) => !['fragile', 'absence_trend'].includes(n.kind)));
 
@@ -259,6 +260,30 @@
 		<section class="rounded-xl border border-line bg-white p-4 sm:p-5 lg:col-span-3">
 			<h2 class="text-base font-semibold">{m.grades_recent()}</h2>
 			<p class="text-xs text-subtle">{m.grades_recent_sub()}</p>
+			{#if changes.length}
+				<!-- Geänderte oder gelöschte Noten (SchülerInnen: nur wenn der alte Wert schon länger stand) -->
+				<ul class="mt-3 space-y-1.5">
+					{#each changes as c}
+						<li class="flex items-start gap-2.5 rounded-lg bg-warning/10 px-3 py-2 text-sm">
+							<Icon name={c.action === 'deleted' ? 'trash' : 'pencil'} class="mt-0.5 size-4 shrink-0 text-[#b4730f]" />
+							<div class="min-w-0">
+								<p>
+									<span class="font-semibold">{c.subject_name}</span> ·
+									{#if c.action === 'deleted'}
+										{m.grades_change_deleted({ category: categoryLabel(c.category), date: shortDate(c.date), old: fmtGrade(c.old_value, 1) })}
+									{:else}
+										{m.grades_change_updated({ category: categoryLabel(c.category), date: shortDate(c.date), old: fmtGrade(c.old_value, 1), new: fmtGrade(c.new_value, 1) })}
+									{/if}
+								</p>
+								<p class="text-xs text-subtle">
+									{m.grades_change_when({ date: shortDate(c.changed_at.slice(0, 10)) })}
+									{#if !c.shown_to_student}· {m.grades_change_hidden()}{/if}
+								</p>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			{#if recent.length === 0}
 				<p class="mt-3 rounded-lg bg-surface px-3 py-4 text-center text-sm text-subtle">
 					{m.grades_no_marks_yet()}.
@@ -570,4 +595,4 @@
 			<li>{m.rule7()}</li>
 		</ul>
 	</details>
-{/if}
+{/if}
