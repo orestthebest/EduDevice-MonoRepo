@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Migration V4.12 -> V4.13: Zahlen zu Beobachtungen und Warnungen (Uebersetzung)
+-- Migration V4.15 -> V4.16: Zahlen zu Beobachtungen und Warnungen (Uebersetzung)
 --
 -- Der Auswertungslauf schreibt die Zahlen eines Satzes zusaetzlich als JSON
 -- (z. B. {"average": 6.45, "gap": 0.15, "next": 7}). Die Seite baut daraus den
