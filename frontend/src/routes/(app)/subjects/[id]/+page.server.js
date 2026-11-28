@@ -15,11 +15,15 @@ export async function load({ params, locals }) {
 	// Schülerliste + Upload nur für den Lehrer des Fachs
 	const isOwner = locals.user.role === 'lehrkraft' && subject.teacher_id === locals.user.id;
 
-	const [materials, students, addableStudents, config] = await Promise.all([
+	const [materials, students, addableStudents, config, overview] = await Promise.all([
 		apiJson(`${base}/materials`, { token }),
 		isOwner ? apiJson(`${base}/students`, { token }) : [],
 		isOwner ? apiJson(`${base}/addable-students`, { token }) : [],
-		apiJson('/materials/config', { token })
+		apiJson('/materials/config', { token }),
+		// Übersicht der Noten (nur Lehrer des Fachs); klappt sie nicht, fehlt nur dieser Tab
+		isOwner
+			? api(`/statistics/class-subject/${params.id}`, { token }).then((r) => (r.ok ? r.json() : null))
+			: null
 	]);
 
 	return {
@@ -27,6 +31,7 @@ export async function load({ params, locals }) {
 		materials,
 		students,
 		addableStudents,
+		overview,
 		allowedExtensions: config.allowed_extensions,
 		maxSizeMb: config.max_size_mb
 	};

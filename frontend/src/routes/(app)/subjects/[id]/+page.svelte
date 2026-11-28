@@ -5,6 +5,7 @@
 	import { formatSize, formatDate, typeColor } from '$lib/format.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import SubjectIcon from '$lib/components/SubjectIcon.svelte';
+	import ClassOverview from '$lib/components/ClassOverview.svelte';
 	import { subjectTarget } from '$lib/groups.js';
 
 	let { data, form } = $props();
@@ -46,8 +47,13 @@
 		if (fileInput) fileInput.value = '';
 	}
 
-	// Tabs (nur für den Lehrer sichtbar): "materials" oder "students"
+	// Tabs (nur für den Lehrer sichtbar): "materials", "overview" oder "students"
 	let tab = $state('materials');
+	const tabs = $derived([
+		['materials', m.materials(), data.materials.length],
+		...(data.overview ? [['overview', m.ov_tab(), data.overview.students.length]] : []),
+		['students', m.students(), data.students.length]
+	]);
 
     // Bestätigungs-Dialog zum Löschen (für Material UND ganzes Fach)
 	let confirmDialog = $state();
@@ -129,7 +135,7 @@
 {#if canEdit}
 	<!-- Tabs: Materials | Students -->
 	<div class="mb-3 inline-flex gap-0.5 rounded-lg border border-line bg-white p-0.5">
-		{#each [['materials', m.materials(), data.materials.length], ['students', m.students(), data.students.length]] as [key, label, count] (key)}
+		{#each tabs as [key, label, count] (key)}
 			<button
 				type="button"
 				onclick={() => (tab = key)}
@@ -265,6 +271,10 @@
 		</section>
 	{/if}
 </div>
+
+{:else if tab === 'overview'}
+	<!-- Wie die Klasse steht (nur Lehrer des Fachs) -->
+	<ClassOverview overview={data.overview} />
 
 {:else}
 	<!-- Schüler-Verwaltung (nur Lehrer des Fachs) -->

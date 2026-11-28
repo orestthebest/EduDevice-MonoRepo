@@ -154,3 +154,37 @@ def test_fach_bekommt_die_trimester_seines_schuljahres():
     finally:
         db.close()
     assert [start for start, _ in tris[1]] == [date(2026, 9, 7), date(2026, 12, 7)]
+
+# ---------------------------------------------------------------- Uebersicht fuer die Lehrkraft
+
+def test_uebersicht_fuer_die_lehrkraft(client, teacher):
+    r = client.get("/statistics/class-subject/1", headers=teacher)
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert o["summary"]["n_students"] == len(o["students"]) >= 1
+    me = next(s for s in o["students"] if s["student_id"] == 3)        # tschueler, Mathe 4A
+    assert me["n_marks"] >= 1 and me["current"]["raw"] is not None
+    assert me["possible"]["status"] in ("secured_pass", "undecided", "fail_unavoidable")
+    assert {"likely", "fail_probability", "absence", "last_mark", "standing"} <= me.keys()
+
+
+def test_uebersicht_nicht_fuer_schueler(client, student):
+    assert client.get("/statistics/class-subject/1", headers=student).status_code == 403
+
+
+def test_uebersicht_unbekanntes_fach(client, teacher):
+    assert client.get("/statistics/class-subject/9999", headers=teacher).status_code == 404
+
+
+def test_reihenfolge_wer_zuerst_hilfe_braucht():
+    from app.routers.statistics import _risk_order
+
+    def row(name, raw, p=None, status="undecided", absence=None):
+        return {"name": name, "current": {"raw": raw}, "fail_probability": p, "possible": {"status": status},
+                "absence": absence and {"rate": 0.35, "status": absence}}
+
+    rows = [row("ok", 8.0, 0.02), row("keine Noten", None), row("riskant", 5.1, 0.6),
+            row("verloren", 4.1, 0.9, "fail_unavoidable"), row("knapp", 5.0, 0.6),
+            row("zu oft gefehlt", 9.0, 0.05, absence="not_assessable")]
+    assert [r["name"] for r in sorted(rows, key=_risk_order)] == [
+        "verloren", "zu oft gefehlt", "knapp", "riskant", "ok", "keine Noten"]
