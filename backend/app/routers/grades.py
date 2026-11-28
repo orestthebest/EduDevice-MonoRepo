@@ -22,6 +22,21 @@ router = APIRouter(prefix="/grades", tags=["Noten"])
 CHANGE_GRACE = timedelta(hours=1)   # so lange darf eine Note "frisch" korrigiert werden
 
 
+def _check_takes_subject(db: Session, student_id: int, cs: m.ClassSubject) -> None:
+    """Darf diese Person in diesem Fach eine Note bekommen? Eingetragen im Fach
+    (class_subject_students) reicht immer - bei Gruppen und Wahlfaechern (V4.15) auch
+    aus einer anderen Klasse. Bei Faechern fuer die ganze Klasse reicht wie bisher die Klasse."""
+    enrolled = (db.query(m.ClassSubjectStudent)
+                .filter(m.ClassSubjectStudent.class_subject_id == cs.id,
+                        m.ClassSubjectStudent.student_id == student_id).first())
+    if enrolled is not None:
+        return
+    if cs.group_name is None:
+        check_student_in_class(db, student_id, cs.class_id)      # 400, wenn nicht in der Klasse
+        return
+    raise HTTPException(status_code=400, detail="SchuelerIn ist in diesem Fach nicht eingetragen")
+
+
 @router.get("/{student_id}", response_model=list[GradeOut])
 def get_grades(student_id: int, db: Session = Depends(get_db), current: m.User = Depends(get_current_user)):
     query = db.query(m.Grade).filter(m.Grade.student_id == student_id)
@@ -39,7 +54,7 @@ def add_grade(grade: GradeIn, db: Session = Depends(get_db),
               current: m.User = Depends(require_roles("lehrkraft", "admin"))):
     cs = get_class_subject_or_404(db, grade.class_subject_id)
     check_teaches(current, cs)
-    check_student_in_class(db, grade.student_id, cs.class_id)
+    _check_takes_subject(db, grade.student_id, cs)
     new = m.Grade(student_id=grade.student_id, class_subject_id=grade.class_subject_id,
                   category=grade.category, value=grade.value, weight=grade.weight,
                   date=grade.date or date.today(), homework_id=grade.homework_id)
@@ -56,7 +71,7 @@ def add_grades(batch: GradeBatchIn, db: Session = Depends(get_db),
     cs = get_class_subject_or_404(db, batch.class_subject_id)
     check_teaches(current, cs)
     for e in batch.entries:
-        check_student_in_class(db, e.student_id, cs.class_id)
+        _check_takes_subject(db, e.student_id, cs)
     day = batch.date or date.today()
     new = [m.Grade(student_id=e.student_id, class_subject_id=cs.id, category=batch.category,
                    value=e.value, weight=batch.weight, date=day) for e in batch.entries]

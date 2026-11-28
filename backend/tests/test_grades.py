@@ -137,3 +137,52 @@ def test_schueler_sieht_nur_aenderungen_an_noten_die_schon_standen(client, teach
                    if c["category"] == "presentation"]
     assert {(c["action"], c["shown_to_student"]) for c in for_teacher} == {
         ("updated", True), ("updated", False), ("deleted", False)}
+
+
+# ---------------------------------------------------------------- Gruppen und Wahlfaecher (V4.15)
+
+def test_noten_im_wahlfach_auch_fuer_die_andere_klasse(client):
+    """Wahlfach MED fuer 9G und 9H: beide Klassen bekommen Noten, wer MED nicht hat nicht.
+    Gruppe X: nur wer in X ist."""
+    from app.core.security import create_access_token, hash_password
+
+    with SessionLocal() as db:
+        def user(name, role):
+            u = m.User(first_name=name, last_name="Test", username=name, role=role,
+                       email=f"{name}@schule.at", password_hash=hash_password("geheim123"))
+            db.add(u)
+            return u
+        teacher = user("ge_t", "lehrkraft")
+        g1, g2, h1, h2 = (user(n, "schueler") for n in ("ge_g1", "ge_g2", "ge_h1", "ge_h2"))
+        db.flush()
+        kg, kh = m.SchoolClass(school_year_id=1, name="9G"), m.SchoolClass(school_year_id=1, name="9H")
+        db.add_all([kg, kh])
+        db.flush()
+        for s, k in ((g1, kg), (g2, kg), (h1, kh), (h2, kh)):
+            db.add(m.StudentClass(student_id=s.id, class_id=k.id))
+        admin = db.query(m.User).filter_by(username="admin").one()
+        db.commit()
+        ids = {"g1": g1.id, "g2": g2.id, "h1": h1.id, "h2": h2.id, "kg": kg.id, "kh": kh.id}
+        t_head = {"Authorization": f"Bearer {create_access_token(teacher)}"}
+        a_head = {"Authorization": f"Bearer {create_access_token(admin)}"}
+
+    def groups(klasse, rows):
+        r = client.put(f"/classes/{ids[klasse]}/groups", headers=a_head, json={"assignments": [
+            {"student_id": ids[n], "group": g, "elective": e} for n, g, e in rows]})
+        assert r.status_code == 200, r.text
+    groups("kg", [("g1", "X", "MED"), ("g2", "Y", None)])
+    groups("kh", [("h1", "X", "MED"), ("h2", "Y", "SYT")])
+
+    med = client.post("/subjects", headers=t_head, json={"class_id": ids["kg"], "name": "MEDT 9",
+                                                         "group": "MED", "class_ids": [ids["kh"]]}).json()
+    dx = client.post("/subjects", headers=t_head, json={"class_id": ids["kg"], "name": "D 9G", "group": "X"}).json()
+
+    def batch(cs, *names):
+        return client.post("/grades/batch", headers=t_head, json={
+            "class_subject_id": cs["id"], "category": "oral",
+            "entries": [{"student_id": ids[n], "value": 8} for n in names]}).status_code
+
+    assert batch(med, "g1", "h1") == 201          # h1 ist aus 9H - im Wahlfach trotzdem erlaubt
+    assert batch(med, "h2") == 400                # h2 hat SYT, nicht MED
+    assert batch(dx, "g1") == 201
+    assert batch(dx, "g2") == 400                 # g2 ist in Gruppe Y
