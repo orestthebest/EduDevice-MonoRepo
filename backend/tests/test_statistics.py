@@ -93,10 +93,16 @@ def test_hinweise_wichtigstes_zuerst():
 
 def test_forecast_likely_range_and_probability_by_role():
     """risk_assessments / grade_forecasts / pipeline_runs haben kein ORM-Modell; im Test
-    nur mit den Spalten, die _forecasts liest. Eigener Schueler 9001, beeinflusst nichts."""
+    nur mit den Spalten, die _forecasts liest. Eigener Schueler 9001, beeinflusst nichts.
+    Nur auf der SQLite-Testdatenbank: auf MySQL/MariaDB gibt es die echten Tabellen mit
+    Pflichtspalten und Fremdschluesseln, dort passen diese Mini-Tabellen nicht."""
+    import pytest
     from sqlalchemy import text
-    from app.core.database import SessionLocal
+    from app.core.database import SessionLocal, engine
     from app.routers.statistics import _forecasts
+
+    if engine.dialect.name != "sqlite":
+        pytest.skip("baut eigene Mini-Tabellen - nur fuer die SQLite-Testdatenbank")
 
     db = SessionLocal()
     try:
@@ -108,7 +114,8 @@ def test_forecast_likely_range_and_probability_by_role():
         db.execute(text("CREATE TABLE IF NOT EXISTS grade_forecasts (id INTEGER PRIMARY KEY, run_id INT, "
                         "student_id INT, class_subject_id INT, predicted_grade NUMERIC, predicted_low NUMERIC, "
                         "predicted_high NUMERIC, model_version TEXT)"))
-        db.execute(text("INSERT INTO pipeline_runs VALUES (901, 'success', '2026-11-14 02:31:00'), "
+        db.execute(text("INSERT INTO pipeline_runs (run_id, status, finished_at) VALUES "
+                        "(901, 'success', '2026-11-14 02:31:00'), "
                         "(902, 'success', '2026-11-15 02:31:00'), (903, 'failed', '2026-11-15 07:00:00')"))
         db.execute(text("INSERT INTO risk_assessments (student_id, class_subject_id, status, predicted_final, "
                         "predicted_low, predicted_high, fail_probability, computed_at, model_version) VALUES "
