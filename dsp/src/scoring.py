@@ -159,6 +159,7 @@ class AlertDraft:
     type: str        # alerts.type enum
     severity: str    # info | warning | critical
     message: str
+    params: dict = field(default_factory=dict)   # the numbers in the message, so the page can translate it
 
 
 def alerts_for(env: Envelope, fail_probability: Optional[float], absence: Optional[dict],
@@ -167,26 +168,34 @@ def alerts_for(env: Envelope, fail_probability: Optional[float], absence: Option
     if env.status == "fail_unavoidable":
         out.append(AlertDraft("fail_risk", "critical",
                               f"Cannot pass anymore: even 10s on everything still open give at most "
-                              f"{float(env.high):.2f} (pass mark {PASS_THRESHOLD})."))
+                              f"{float(env.high):.2f} (pass mark {PASS_THRESHOLD}).",
+                              params={"reason": "unavoidable", "high": round(float(env.high), 2)}))
     elif env.status == "undecided" and fail_probability is not None and fail_probability >= FAIL_RISK_ALERT:
         need = "" if env.required is None else f" Needs {float(env.required):.2f} on the remaining work."
         out.append(AlertDraft("fail_risk", "critical" if fail_probability >= 0.7 else "warning",
                               f"Fail probability {_pct(fail_probability)} ({model_note}). "
-                              f"Current average {float(env.current):.2f}.{need}"))
+                              f"Current average {float(env.current):.2f}.{need}",
+                              params={"reason": "probability", "probability": round(fail_probability, 2),
+                                      "current": round(float(env.current), 2),
+                                      "required": None if env.required is None else round(float(env.required), 2)}))
 
     if absence:
         if absence["status"] == "not_assessable":
             out.append(AlertDraft("attendance_30", "critical",
                                   f"Missed {absence['rate'] * 100:.1f} % of the year's lessons - over 30 %, "
-                                  f"not assessable."))
+                                  f"not assessable.",
+                                  params={"rate": round(absence["rate"] * 100, 1)}))
         elif absence["status"] == "exam_required":
             out.append(AlertDraft("attendance_20", "warning",
                                   f"Missed {absence['rate'] * 100:.1f} % of the year's lessons - over 20 %, "
-                                  f"extra exam required."))
+                                  f"extra exam required.",
+                                  params={"rate": round(absence["rate"] * 100, 1)}))
         elif absence["status"] == "trending":
             out.append(AlertDraft("attendance_trend", "info",
                                   f"At the current pace about {_pct(absence['projected_rate'])} of the "
-                                  f"year's lessons will be missed (now {absence['rate'] * 100:.1f} %)."))
+                                  f"year's lessons will be missed (now {absence['rate'] * 100:.1f} %).",
+                                  params={"projected": round(absence["projected_rate"] * 100),
+                                          "rate": round(absence["rate"] * 100, 1)}))
 
     drop = unusual_drop(marks, today)
     if drop:
@@ -194,7 +203,9 @@ def alerts_for(env: Envelope, fail_probability: Optional[float], absence: Option
         out.append(AlertDraft("deterioration", "info",
                               f"Latest mark {float(m.value):g} ({CATEGORY_LABEL.get(m.category, m.category)}, "
                               f"{_day(m.date)}) is well below this student's usual level "
-                              f"({drop['usual']:.1f} ± {drop['spread']:.1f}). A change, not a failing risk."))
+                              f"({drop['usual']:.1f} ± {drop['spread']:.1f}). A change, not a failing risk.",
+                              params={"category": m.category, "date": m.date.isoformat(), "value": float(m.value),
+                                      "usual": round(drop["usual"], 1), "spread": round(drop["spread"], 1)}))
     return out
 
 

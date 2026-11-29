@@ -678,6 +678,10 @@ def class_subject_overview(cs_id: int, db: Session = Depends(get_db),
     for g in db.query(m.Grade).filter(m.Grade.class_subject_id == cs_id):
         marks_of[g.student_id].append(gs.Mark(g.category, g.value, g.weight, g.date))
     forecasts = _forecasts_for_subject(db, cs_id)
+    open_alerts = defaultdict(list)                      # Warnungen, die noch niemand gesehen hat
+    for sid, kind, severity in (db.query(m.Alert.student_id, m.Alert.type, m.Alert.severity)
+                                .filter(m.Alert.class_subject_id == cs_id, m.Alert.acknowledged_at.is_(None))):
+        open_alerts[sid].append({"type": kind, "severity": severity})
 
     rows = []
     for s in students:
@@ -699,6 +703,7 @@ def class_subject_overview(cs_id: int, db: Session = Depends(get_db),
             "likely": f.get("likely"),
             "fail_probability": f.get("fail_probability"),
             "absence": None if absence is None else {"rate": absence["rate"], "status": absence["status"]},
+            "alerts": open_alerts.get(s.id, []),
         })
     rows.sort(key=_risk_order)
 

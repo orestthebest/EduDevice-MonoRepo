@@ -18,10 +18,10 @@ from slowapi.errors import RateLimitExceeded
 
 from app.core.config import CORS_ORIGINS
 from app.core.security import limiter
-from app.routers import (attendance, auth, classes, excuses, grades, homework, materials,
+from app.routers import (alerts, attendance, auth, classes, excuses, grades, homework, materials,
                          quiz, quizzes, rooms, statistics, subjects, timetable, users)
 
-app = FastAPI(title="EduDevice REST-API", version="2.14 (Schema V4.15)")
+app = FastAPI(title="EduDevice REST-API", version="2.15 (Schema V4.17)")
 
 # Rate-Limiting (Login 10/min, Register 5/min)
 app.state.limiter = limiter
@@ -35,6 +35,7 @@ app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials
 app.include_router(auth.router)
 app.include_router(grades.router)
 app.include_router(statistics.router)
+app.include_router(alerts.router)       # Lehrer-Ansicht: Warnungen
 app.include_router(homework.router)
 app.include_router(attendance.router)
 app.include_router(timetable.router)

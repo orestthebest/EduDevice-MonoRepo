@@ -62,6 +62,7 @@ DSP_DIR = Path(__file__).resolve().parent.parent
 URL_ENV_VAR = "EDUDEVICE_DB_URL"
 INSIGHT_MODEL = "insights-v1"
 RANGE_MODEL = "range-v3"           # v3: per trimester, coming trimesters open (final_range.py)
+SEVERITY_RANK = {"info": 1, "warning": 2, "critical": 3}   # an alert comes again only when it got worse
 
 
 # ---------------------------------------------------------------------------
@@ -241,7 +242,7 @@ def compute(data: dict, absences: dict, held_per_student: dict, bundle, card, to
                               "predicted_low": f_low, "predicted_high": f_high, "model_version": version})
         for a in scoring.alerts_for(env, p, absence, marks, today, model_note):
             alerts.append({"student_id": sid, "class_subject_id": cs, "type": a.type,
-                           "severity": a.severity, "message": a.message})
+                           "severity": a.severity, "message": a.message, "params": json.dumps(a.params)})
         candidates[sid] += scoring.subject_insights(cs, marks, raw, absence, today, trimester_of, tris[cs])
 
     for sid, held in held_per_student.items():
@@ -274,26 +275,27 @@ def write(con, run_id: int, result: dict, year_start: date, today: date,
                 :predicted_final, :predicted_low, :predicted_high, :required_remaining_avg,
                 :absence_rate)"""), result["assessments"])
 
-    # Alerts only once: attendance limits once per school year, the others while
-    # an earlier one of the same kind is still open / recent.
+    # Alerts only once. Attendance limits once per school year; a drop once per
+    # RECENT_DAYS; fail risk and attendance trend once per school year unless it got
+    # worse (warning -> critical). Teachers can mark alerts as seen - a seen alert
+    # must not come back the next night just because the situation is unchanged.
     new_alerts = []
     for a in result["alerts"]:
-        if a["type"] in ("attendance_20", "attendance_30"):
-            since, open_only = year_start, False
-        elif a["type"] == "deterioration":
-            since, open_only = date.fromordinal(today.toordinal() - scoring.RECENT_DAYS), False
-        else:
-            since, open_only = year_start, True
-        exists = con.execute(text(f"""
+        since = (date.fromordinal(today.toordinal() - scoring.RECENT_DAYS) if a["type"] == "deterioration"
+                 else year_start)
+        exists = con.execute(text("""
             SELECT 1 FROM alerts WHERE student_id = :s AND class_subject_id = :c AND type = :t
-              AND created_at >= :since {"AND acknowledged_at IS NULL" if open_only else ""} LIMIT 1"""),
-            {"s": a["student_id"], "c": a["class_subject_id"], "t": a["type"], "since": since}).first()
+              AND created_at >= :since
+              AND (CASE severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END) >= :rank
+            LIMIT 1"""),
+            {"s": a["student_id"], "c": a["class_subject_id"], "t": a["type"], "since": since,
+             "rank": SEVERITY_RANK[a["severity"]]}).first()
         if not exists:
             new_alerts.append(a)
     if new_alerts:
         con.execute(text("""
-            INSERT INTO alerts (student_id, class_subject_id, type, severity, message)
-            VALUES (:student_id, :class_subject_id, :type, :severity, :message)"""), new_alerts)
+            INSERT INTO alerts (student_id, class_subject_id, type, severity, message, params)
+            VALUES (:student_id, :class_subject_id, :type, :severity, :message, :params)"""), new_alerts)
 
     if result["forecasts"] and trimester_id is not None:
         con.execute(text("""
