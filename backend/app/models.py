@@ -8,7 +8,7 @@ import enum
 from datetime import date as date_type
 from sqlalchemy import (
     Column, Integer, SmallInteger, String, Text, DateTime, Date, Time, Boolean,
-    DECIMAL, ForeignKey, Enum, TIMESTAMP, func, UniqueConstraint,
+    DECIMAL, ForeignKey, Enum, TIMESTAMP, func, UniqueConstraint, JSON,
 )
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -288,6 +288,27 @@ class GradeChange(Base):
     shown_to_student = Column(Boolean, nullable=False)  # False: gleich wieder korrigiert
 
 
+
+
+# Warnungen fuer Lehrkraefte - schreibt der naechtliche Lauf (dsp/src/score_job.py),
+# die API liest sie und setzt nur acknowledged_at ("gesehen"). Tabelle seit V4.2, params seit V4.16.
+ALERT_TYPES = ("fail_risk", "deterioration", "attendance_20", "attendance_30", "attendance_trend", "homework")
+ALERT_SEVERITIES = ("info", "warning", "critical")
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    class_subject_id = Column(Integer, ForeignKey("class_subjects.id", ondelete="CASCADE"), nullable=False)
+    type = Column(Enum(*ALERT_TYPES, name="alert_type"), nullable=False)
+    severity = Column(Enum(*ALERT_SEVERITIES, name="alert_severity"), nullable=False)
+    message = Column(Text, nullable=False)              # englischer Satz, Rueckfall ohne params
+    params = Column(JSON, nullable=True)                # die Zahlen des Satzes (zum Uebersetzen)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    acknowledged_at = Column(DateTime, nullable=True)   # "gesehen" - gilt fuer alle, die sie sehen
+
+    
 # ---------------- Quiz (V4.4) ----------------
 QUESTION_TYPES = ("mc", "tf", "gap")   # Multiple Choice, Wahr/Falsch, Lueckentext
 

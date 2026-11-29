@@ -1,3 +1,4 @@
+import { fail } from '@sveltejs/kit';
 import { api, apiJson } from '$lib/server/api.js';
 import { excuseApi } from '$lib/server/excuses.js';
 import { todayISO } from '$lib/format.js';
@@ -7,14 +8,37 @@ import { toBlocks, PERIODS } from '$lib/timetable.js';
 // Dashboard: neueste Materialien aus den eigenen Fächern (die API filtert nach Rolle)
 // (Login-Check passiert schon in (app)/+layout.server.js)
 export async function load({ locals }) {
-	const [recentMaterials, excuses, attendance, timetable] = await Promise.all([
+	const [recentMaterials, excuses, attendance, timetable, alerts] = await Promise.all([
 		apiJson('/materials/recent?limit=6', { token: locals.token }),
 		excuseSummary(locals),
 		attendanceToday(locals),
-		timetableToday(locals)
+		timetableToday(locals),
+		alertList(locals)
 	]);
-	return { recentMaterials, excuses, attendance, timetable };
+	return { recentMaterials, excuses, attendance, timetable, alerts };
 }
+
+// "Braucht Aufmerksamkeit": Warnungen aus dem nächtlichen Lauf (Lehrkräfte und Admins).
+// Fehler dürfen das Dashboard nicht blockieren -> null (Karte wird ausgeblendet)
+async function alertList(locals) {
+	if (locals.user.role === 'schueler') return null;
+	try {
+		const res = await api('/alerts', { token: locals.token });
+		return res.ok ? await res.json() : null;
+	} catch {
+		return null; // API nicht erreichbar
+	}
+}
+
+export const actions = {
+	// Warnung als gesehen markieren (gilt für alle, die sie sehen)
+	seenAlert: async ({ request, locals }) => {
+		const form = await request.formData();
+		const res = await api(`/alerts/${Number(form.get('alert_id'))}/seen`, { method: 'POST', token: locals.token });
+		if (!res.ok) return fail(res.status, { alertError: true });
+		return { alertSeen: true };
+	}
+};
 
 // Entschuldigungs-Karte am Dashboard.
 // Fehler dürfen das Dashboard nicht blockieren -> dann null (Karte wird ausgeblendet)

@@ -35,6 +35,9 @@ def test_alerts_rules_model_and_attendance():
     secured = Envelope(D("8"), D("6.4"), D("9.2"), "secured_pass", D("1"))
     [a] = scoring.alerts_for(secured, None, absence, [], TODAY, "m")
     assert a.type == "attendance_trend" and "21 %" in a.message
+    assert a.params == {"projected": 21, "rate": 7.0}                     # numbers for the translation
+    [risk] = scoring.alerts_for(undecided, 0.62, None, [], TODAY, "m")
+    assert risk.params == {"reason": "probability", "probability": 0.62, "current": 4.5, "required": 4.8}
 
 
 # ---------------------------------------------------------------- observations

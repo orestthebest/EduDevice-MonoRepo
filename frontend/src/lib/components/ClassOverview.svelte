@@ -62,7 +62,19 @@
 					>
 						<!-- Name, Status, letzte Note -->
 						<div class="col-span-2 min-w-0 sm:col-span-1">
-							<p class="truncate text-sm font-medium">{st.name}</p>
+							<p class="flex items-center gap-1.5 text-sm font-medium">
+								<span class="truncate">{st.name}</span>
+								{#if st.alerts?.length}
+									<!-- offene Warnungen (Dashboard) -->
+									<span
+										title={m.alert_icon_tip({ n: st.alerts.length })}
+										aria-label={m.alert_icon_tip({ n: st.alerts.length })}
+										class="shrink-0 {st.alerts.some((a) => a.severity === 'critical') ? 'text-error' : 'text-[#b4730f]'}"
+									>
+										<Icon name="alert" class="size-3.5" />
+									</span>
+								{/if}
+							</p>
 							<p class="text-xs text-subtle">
 								{#if st.possible.status === 'fail_unavoidable'}
 									<span class="font-semibold text-error">{m.ov_cannot_pass()}</span>
