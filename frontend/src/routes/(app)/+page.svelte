@@ -1,5 +1,6 @@
 <script>
 	import Icon from '$lib/components/Icon.svelte';
+	import AlertsCard from '$lib/components/AlertsCard.svelte';
 	import { EXCUSE_STATUS, formatRange } from '$lib/excuses.js';
 	import { periodLabel, subjectColor } from '$lib/timetable.js';
 	import { m } from '$lib/paraglide/messages.js';
@@ -107,6 +108,10 @@
 	</section>
 {/if}
 
+<!-- Warnungen: wer Aufmerksamkeit braucht (Lehrkräfte und Admins) -->
+{#if data.alerts}
+	<AlertsCard alerts={data.alerts} />
+{/if}
 <!-- Anwesenheit: heutige Stunden der Lehrkraft laut Stundenplan -->
 {#if data.attendance}
 	{@const open = data.attendance.lessons.filter((l) => !l.recorded).length}
