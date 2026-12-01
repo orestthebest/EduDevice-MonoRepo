@@ -307,15 +307,18 @@
 								<p class="truncate text-sm font-medium">{st.first_name} {st.last_name}</p>
 								<p class="text-xs text-subtle">{st.username}{st.class_name ? ` · ${st.class_name}` : ''}</p>
 							</div>
-							<form method="POST" action="?/removeStudent" use:enhance>
-								<input type="hidden" name="student_id" value={st.id} />
-								<button
-									type="submit"
-									class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-ghost px-2 py-1 text-xs font-medium text-subtle transition hover:border-error hover:text-error"
-								>
-									<Icon name="x" class="size-3.5" /> {m.prof_remove()}
-								</button>
-							</form>
+							<!-- Gruppen-/Wahlfächer: die Liste kommt aus der Zuordnung in der Klasse, Entfernen geht hier nicht -->
+							{#if !s.group}
+								<form method="POST" action="?/removeStudent" use:enhance>
+									<input type="hidden" name="student_id" value={st.id} />
+									<button
+										type="submit"
+										class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-ghost px-2 py-1 text-xs font-medium text-subtle transition hover:border-error hover:text-error"
+									>
+										<Icon name="x" class="size-3.5" /> {m.prof_remove()}
+									</button>
+								</form>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -325,6 +328,10 @@
 		<section class="rounded-xl border border-line bg-white p-4 sm:p-5">
 			<h2 class="text-base font-semibold">{m.subj_add_student()}</h2>
 
+			{#if s.group}
+				<!-- Gruppen-/Wahlfach: SchülerInnen kommen automatisch aus der Zuordnung (Admin, Klassenseite) -->
+				<p class="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-subtle">{m.subj_students_from_group({ group: s.group })}</p>
+			{:else}
 			<form method="POST" action="?/addStudent" class="mt-3 flex flex-col gap-3" use:enhance={() => async ({ update }) => { await update(); search = ''; }}>
 				<input bind:value={search} placeholder={m.subj_search()} class="input" autocomplete="off" />
 
@@ -348,6 +355,7 @@
 					<Icon name="plus" /> {m.subj_add_to()}
 				</button>
 			</form>
+			{/if}
 		</section>
 	</div>
 {/if}
