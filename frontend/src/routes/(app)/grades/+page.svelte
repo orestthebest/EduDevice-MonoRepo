@@ -575,6 +575,7 @@
 										trimesters={stats.trimesters ?? []}
 										today={stats.as_of}
 										{passMark}
+										likely={s.forecast?.likely}
 									/>
 								</div>
 							</div>
