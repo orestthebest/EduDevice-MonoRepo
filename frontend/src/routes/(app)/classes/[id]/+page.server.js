@@ -13,16 +13,13 @@ export async function load({ params, locals }) {
 	const base = `/classes/${params.id}`;
 
 	// apiJson zeigt bei 404 automatisch die Fehlerseite ("Klasse nicht gefunden")
-	const [schoolClass, students, assignableStudents, teachers, groupsRes] = await Promise.all([
+	const [schoolClass, students, assignableStudents, teachers, groups] = await Promise.all([
 		apiJson(base, { token }),
 		apiJson(`${base}/students`, { token }),
 		apiJson(`${base}/assignable-students`, { token }),
 		apiJson('/users?role=lehrkraft', { token }), // für die Klassenvorstand-Auswahl
-		timetableApi(`${base}/groups`, locals) // Gruppe X/Y + Wahlfach pro SchülerIn (Mock möglich)
+		apiJson(`${base}/groups`, { token }) // Gruppe X/Y + Wahlfach pro SchülerIn
 	]);
-
-	// null = die API kann noch keine Gruppen -> die Seite blendet die Spalten aus
-	const groups = groupsRes.ok ? await groupsRes.json() : null;
 
 	return { schoolClass, students, assignableStudents, teachers, groups };
 }
@@ -96,4 +93,4 @@ export const actions = {
 		if (!res.ok) return fail(res.status, { groupError: await errorText(res, m.cls_err_groups()) });
 		return { groupsSaved: true };
 	}
-};
+};

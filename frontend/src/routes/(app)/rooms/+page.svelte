@@ -26,10 +26,6 @@
 
 <PageHeader title={m.nav_rooms()} subtitle={m.rooms_subtitle()} />
 
-{#if data.missing}
-	<p class="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{m.rooms_missing()}</p>
-{/if}
-
 <!-- Neuer Raum: Name + Plätze in einer Zeile -->
 <section class="rounded-xl border border-line bg-white p-4 sm:p-5">
 	<h2 class="text-base font-semibold">{m.rooms_add()}</h2>
@@ -42,7 +38,7 @@
 			<label for="room-capacity" class="label">{m.rooms_capacity()} <span class="font-normal text-subtle">{m.optional()}</span></label>
 			<input id="room-capacity" name="capacity" type="number" min="1" max="500" class="input" />
 		</div>
-		<button type="submit" class="btn-primary inline-flex items-center justify-center gap-1.5 sm:w-auto sm:px-5" disabled={busy || data.missing}>
+		<button type="submit" class="btn-primary inline-flex items-center justify-center gap-1.5 sm:w-auto sm:px-5" disabled={busy}>
 			<Icon name="plus" /> {m.rooms_add()}
 		</button>
 	</form>
@@ -107,4 +103,4 @@
 			{/each}
 		</ul>
 	{/if}
-</section>
+</section>

@@ -237,6 +237,7 @@
 	"alert_open": "Open grades",
 	"alert_icon_tip": "Open alerts: {n}",
 	"subj_add_student": "Add student",
+	"subj_students_from_group": "The students of this {group} subject come from the group assignment. The administrator changes it on the class page.",
 	"subj_search": "Search name or username",
 	"subj_no_more": "No more students in class {className}. Students are assigned to classes by an administrator.",
 	"subj_no_student_found": "No student found.",
@@ -651,7 +652,6 @@
 	"tt_week": "Week {range}",
 	"tt_prev_week": "Previous week",
 	"tt_next_week": "Next week",
-	"tt_demo_view": "Demo data – the real timetable appears as soon as the API is connected.",
 	"tt_none_week": "No lessons this week.",
 	"tt_outside_one": "{n} lesson is outside the school's period grid and not shown here.",
 	"tt_outside_many": "{n} lessons are outside the school's period grid and not shown here.",
@@ -662,7 +662,6 @@
 	"tt_manage_title": "Manage timetables",
 	"tt_manage_subtitle": "Create and edit the weekly timetable of each class",
 	"tt_no_classes": "There are no classes yet. Create a class first under",
-	"tt_demo_manage": "Demo mode – changes are only kept until the dev server restarts.",
 	"tt_no_subjects_before": "Class {name} has no subjects yet. Add them first under",
 	"tt_no_subjects_after": ".",
 	"tt_per_week_one": "{n} period per week",
@@ -693,7 +692,6 @@
 	"rooms_seats": "{n} seats",
 	"rooms_all": "All rooms ({n})",
 	"rooms_none": "No rooms yet. Add the first one above.",
-	"rooms_missing": "The rooms API isn't available yet. You can add rooms once it's live.",
 	"rooms_edit": "Edit {name}",
 	"rooms_delete": "Delete {name}",
 	"rooms_err_admins_only": "Only administrators can manage rooms",
@@ -706,7 +704,6 @@
 	"tt_err_choose_weekday": "Please choose a weekday",
 	"tt_err_range": "The last period must not be before the first one",
 	"tt_err_room_long": "Room name is too long (max. 50 characters)",
-	"tt_err_subject_gone": "This subject does not exist anymore – please reload the page",
 	"tt_err_taken": "This time is already taken",
 	"tt_err_save": "Could not save the lesson",
 	"tt_err_delete": "Could not delete the lesson",
@@ -744,4 +741,4 @@
 	"cls_err_groups": "Could not save the groups",
 	"av_err_not_found": "Image not found",
 	"login_err_failed": "Login failed"
-}
+}

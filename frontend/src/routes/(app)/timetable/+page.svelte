@@ -70,12 +70,6 @@
 	</div>
 </PageHeader>
 
-{#if data.mock}
-	<p class="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-		{m.tt_demo_view()}
-	</p>
-{/if}
-
 {#if data.timetable.lessons.length === 0 && days.every((d) => !d.off)}
 	<p class="mb-4 rounded-lg bg-surface px-3 py-2 text-sm text-subtle">{m.tt_none_week()}</p>
 {/if}
@@ -86,4 +80,4 @@
 	</p>
 {/if}
 
-<TimetableGrid {days} {blocks} {details} {today} />
+<TimetableGrid {days} {blocks} {details} {today} />

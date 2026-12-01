@@ -237,6 +237,7 @@
 	"alert_open": "Hap notat",
 	"alert_icon_tip": "Paralajmërime të hapura: {n}",
 	"subj_add_student": "Shto nxënës",
+	"subj_students_from_group": "Nxënësit e kësaj lënde {group} vijnë nga ndarja në grupe. Administratori e ndryshon në faqen e klasës.",
 	"subj_search": "Kërko emrin ose emrin e përdoruesit",
 	"subj_no_more": "Nuk ka më nxënës në klasën {className}. Nxënësit caktohen në klasa nga një administrator.",
 	"subj_no_student_found": "Nuk u gjet asnjë nxënës.",
@@ -651,7 +652,6 @@
 	"tt_week": "Java {range}",
 	"tt_prev_week": "Java e kaluar",
 	"tt_next_week": "Java tjetër",
-	"tt_demo_view": "Të dhëna demo – orari i vërtetë shfaqet sapo të lidhet API-ja.",
 	"tt_none_week": "Nuk ka mësim këtë javë.",
 	"tt_outside_one": "{n} orë është jashtë orarit të shkollës dhe nuk shfaqet këtu.",
 	"tt_outside_many": "{n} orë janë jashtë orarit të shkollës dhe nuk shfaqen këtu.",
@@ -662,7 +662,6 @@
 	"tt_manage_title": "Menaxho oraret",
 	"tt_manage_subtitle": "Krijo dhe ndrysho orarin javor të çdo klase",
 	"tt_no_classes": "Ende nuk ka klasa. Krijo fillimisht një klasë te",
-	"tt_demo_manage": "Modalitet demo – ndryshimet ruhen vetëm deri sa të rinisë dev serveri.",
 	"tt_no_subjects_before": "Klasa {name} ende nuk ka lëndë. Shtoji fillimisht te",
 	"tt_no_subjects_after": ".",
 	"tt_per_week_one": "{n} orë në javë",
@@ -693,7 +692,6 @@
 	"rooms_seats": "{n} vende",
 	"rooms_all": "Të gjitha sallat ({n})",
 	"rooms_none": "Ende nuk ka salla. Shto të parën më lart.",
-	"rooms_missing": "API-ja e sallave nuk është ende e disponueshme. Sallat mund të shtohen sapo të jetë aktive.",
 	"rooms_edit": "Ndrysho {name}",
 	"rooms_delete": "Fshi {name}",
 	"rooms_err_admins_only": "Vetëm administratorët mund të menaxhojnë sallat",
@@ -706,7 +704,6 @@
 	"tt_err_choose_weekday": "Të lutem zgjidh një ditë të javës",
 	"tt_err_range": "Ora e fundit nuk mund të jetë para të parës",
 	"tt_err_room_long": "Emri i sallës është shumë i gjatë (maks. 50 karaktere)",
-	"tt_err_subject_gone": "Kjo lëndë nuk ekziston më – të lutem ringarko faqen",
 	"tt_err_taken": "Kjo kohë është tashmë e zënë",
 	"tt_err_save": "Ora nuk mund të ruhej",
 	"tt_err_delete": "Ora nuk mund të fshihej",
@@ -744,4 +741,4 @@
 	"cls_err_groups": "Grupet nuk mund të ruheshin",
 	"av_err_not_found": "Fotoja nuk u gjet",
 	"login_err_failed": "Kyçja dështoi"
-}
+}

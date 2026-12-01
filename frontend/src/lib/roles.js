@@ -37,7 +37,8 @@ export const NAV = {
 			{ href: '/classes', label: m.nav_classes_students, icon: 'users' },
 			{ href: '/subjects', label: m.nav_all_subjects, icon: 'grid' },
 			{ href: '/excuses/review', label: m.nav_excuse_review, icon: 'clipboard' },
-			{ href: '/timetable/manage', label: m.nav_timetables, icon: 'clock' }
+			{ href: '/timetable/manage', label: m.nav_timetables, icon: 'clock' },
+			{ href: '/rooms', label: m.nav_rooms, icon: 'door' }
 		]
 	}
 };

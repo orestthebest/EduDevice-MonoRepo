@@ -1,5 +1,4 @@
 import { error, redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
 import { timetableApi } from '$lib/server/timetable.js';
 import { errorText } from '$lib/server/quiz.js';
 import { todayISO } from '$lib/format.js';
@@ -20,7 +19,6 @@ export async function load({ locals, url }) {
 	return {
 		monday,
 		role: locals.user.role,
-		timetable: await res.json(),
-		mock: env.TIMETABLE_MOCK === '1'
+		timetable: await res.json()
 	};
-}
+}

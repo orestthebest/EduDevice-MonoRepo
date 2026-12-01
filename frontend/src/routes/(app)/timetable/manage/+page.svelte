@@ -26,7 +26,7 @@
 
 	// ---------- Dialog: Unterrichtseinheit anlegen / bearbeiten ----------
 	let lessonDialog = $state();
-	let draft = $state({ class_subject_id: '', weekday: 'Mo', period_from: 1, period_to: 1, room_id: '', room: '' });
+	let draft = $state({ class_subject_id: '', weekday: 'Mo', period_from: 1, period_to: 1, room_id: '' });
 	let editing = $state(null); // null = neu anlegen, sonst der angeklickte Block (alte Werte + IDs)
 	let confirmDelete = $state(false);
 	let saving = $state(false);
@@ -42,7 +42,7 @@
 
 	// Klick auf ein freies Feld: Tag + Stunde sind schon ausgefüllt
 	function addLesson({ day, period }) {
-		openDialog({ class_subject_id: '', weekday: day.key, period_from: period, period_to: period, room_id: '', room: '' });
+		openDialog({ class_subject_id: '', weekday: day.key, period_from: period, period_to: period, room_id: '' });
 	}
 
 	// Klick auf einen Block: Werte übernehmen, IDs aller Stunden des Blocks merken
@@ -52,15 +52,14 @@
 			weekday: block.day,
 			period_from: block.from,
 			period_to: block.to,
-			room_id: block.room_id ?? '',
-			room: block.room ?? ''
+			room_id: block.room_id ?? ''
 		};
 		openDialog({ ...values }, { ...values, ids: block.items.map((s) => s.id) });
 	}
 
 	// ---------- Räume ----------
-	// null = die API kann noch keine Räume -> Textfeld wie bisher. Sonst alle Räume, belegte mit taken_by
-	let roomOptions = $state(null);
+	// Alle Räume, belegte mit taken_by = Klasse
+	let roomOptions = $state([]);
 
 	// Tag oder Stunden geändert -> Räume neu laden (der Block, der gerade bearbeitet wird, zählt nicht als belegt)
 	$effect(() => {
@@ -72,18 +71,18 @@
 		});
 		let stale = false; // ältere Antwort darf eine neuere nicht überschreiben
 		fetch(`/timetable/manage/rooms?${params}`)
-			.then((res) => (res.ok ? res.json() : null))
+			.then((res) => (res.ok ? res.json() : []))
 			.then((rooms) => {
 				if (!stale) roomOptions = rooms;
 			})
 			.catch(() => {
-				if (!stale) roomOptions = null;
+				if (!stale) roomOptions = [];
 			});
 		return () => (stale = true);
 	});
 
 	// Ist der gewählte Raum (z. B. nach Ändern der Stunden) inzwischen belegt? -> Hinweis unter dem Feld
-	const selectedTaken = $derived(roomOptions?.find((r) => r.id === Number(draft.room_id))?.taken_by ?? null);
+	const selectedTaken = $derived(roomOptions.find((r) => r.id === Number(draft.room_id))?.taken_by ?? null);
 
 
 	// "Bis"-Stunde darf nie vor der "Von"-Stunde liegen
@@ -118,12 +117,6 @@
 			</a>
 		{/each}
 	</div>
-
-	{#if data.mock}
-		<p class="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-			{m.tt_demo_manage()}
-		</p>
-	{/if}
 
 	{#if data.subjects.length === 0}
 		<p class="mb-4 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
@@ -162,7 +155,6 @@
 					saving = false;
 				};
 			}}>
-			<input type="hidden" name="class_id" value={data.schoolClass.id} />
 
 			{#if editing}<input type="hidden" name="old" value={JSON.stringify(editing)} />{/if}
 
@@ -210,24 +202,19 @@
 
 				<div>
 					<label for="tt-room" class="label">{m.tt_room()} <span class="font-normal text-subtle">{m.optional()}</span></label>
-					{#if roomOptions}
-						<!-- Belegte Räume sind ausgegraut (disabled) und zeigen, welche Klasse drin ist -->
-						<select id="tt-room" name="room_id" class="input" bind:value={draft.room_id}>
-							<option value="">{m.tt_no_room()}</option>
-							{#each roomOptions as r (r.id)}
-								<option value={r.id} disabled={Boolean(r.taken_by)}>
-									{r.name}{r.taken_by
-										? ` · ${m.tt_room_taken_by({ name: r.taken_by })}`
-										: r.capacity ? ` · ${m.rooms_seats({ n: r.capacity })}` : ''}
-								</option>
-							{/each}
-						</select>
-						{#if selectedTaken}
-							<p class="mt-1 text-xs text-error">{m.tt_room_now_taken({ name: selectedTaken })}</p>
-						{/if}
-					{:else}
-						<!-- Fallback, solange die Räume-API fehlt -->
-						<input id="tt-room" name="room" maxlength="50" class="input" placeholder={m.tt_room_placeholder()} bind:value={draft.room} />
+					<!-- Belegte Räume sind ausgegraut (disabled) und zeigen, welche Klasse drin ist -->
+					<select id="tt-room" name="room_id" class="input" bind:value={draft.room_id}>
+						<option value="">{m.tt_no_room()}</option>
+						{#each roomOptions as r (r.id)}
+							<option value={r.id} disabled={Boolean(r.taken_by)}>
+								{r.name}{r.taken_by
+									? ` · ${m.tt_room_taken_by({ name: r.taken_by })}`
+									: r.capacity ? ` · ${m.rooms_seats({ n: r.capacity })}` : ''}
+							</option>
+						{/each}
+					</select>
+					{#if selectedTaken}
+						<p class="mt-1 text-xs text-error">{m.tt_room_now_taken({ name: selectedTaken })}</p>
 					{/if}
 				</div>
 			</div>

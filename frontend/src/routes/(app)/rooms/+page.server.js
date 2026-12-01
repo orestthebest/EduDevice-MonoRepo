@@ -4,16 +4,14 @@ import { errorText } from '$lib/server/quiz.js';
 import { m } from '$lib/paraglide/messages.js';
 
 // Räume verwalten – nur Admins.
-// Räume gehören zum Stundenplan, daher über timetableApi (mit TIMETABLE_MOCK=1 antwortet der Mock)
+// Räume gehören zum Stundenplan, daher über timetableApi
 export async function load({ locals }) {
 	if (locals.user.role !== 'admin') error(403, m.rooms_err_admins_only());
 
 	const res = await timetableApi('/rooms', locals);
-	// Solange Gridis Endpunkt noch fehlt: leere Liste + Hinweis statt Fehlerseite
-	if (res.status === 404) return { rooms: [], missing: true };
 	if (!res.ok) error(res.status, await errorText(res, m.rooms_err_load()));
 
-	return { rooms: await res.json(), missing: false };
+	return { rooms: await res.json() };
 }
 
 const isAdmin = (locals) => locals.user.role === 'admin';
@@ -70,4 +68,4 @@ export const actions = {
 		}
 		return { deleted: true };
 	}
-};
+};

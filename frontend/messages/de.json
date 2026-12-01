@@ -237,6 +237,7 @@
 	"alert_open": "Noten öffnen",
 	"alert_icon_tip": "Offene Warnungen: {n}",
 	"subj_add_student": "Schüler hinzufügen",
+	"subj_students_from_group": "Die SchülerInnen dieses {group}-Fachs kommen aus der Gruppenzuordnung. Der Administrator ändert sie auf der Klassenseite.",
 	"subj_search": "Name oder Benutzername suchen",
 	"subj_no_more": "Keine weiteren Schüler in Klasse {className}. Schüler werden von einem Administrator den Klassen zugeteilt.",
 	"subj_no_student_found": "Kein Schüler gefunden.",
@@ -651,7 +652,6 @@
 	"tt_week": "Woche {range}",
 	"tt_prev_week": "Vorige Woche",
 	"tt_next_week": "Nächste Woche",
-	"tt_demo_view": "Demodaten – der echte Stundenplan erscheint, sobald die API verbunden ist.",
 	"tt_none_week": "Diese Woche kein Unterricht.",
 	"tt_outside_one": "{n} Stunde liegt außerhalb des Stundenrasters und wird hier nicht angezeigt.",
 	"tt_outside_many": "{n} Stunden liegen außerhalb des Stundenrasters und werden hier nicht angezeigt.",
@@ -662,7 +662,6 @@
 	"tt_manage_title": "Stundenpläne verwalten",
 	"tt_manage_subtitle": "Wochenstundenplan jeder Klasse anlegen und bearbeiten",
 	"tt_no_classes": "Es gibt noch keine Klassen. Lege zuerst eine Klasse an unter",
-	"tt_demo_manage": "Demomodus – Änderungen bleiben nur bis zum Neustart des Dev-Servers.",
 	"tt_no_subjects_before": "Klasse {name} hat noch keine Fächer. Lege sie zuerst an unter",
 	"tt_no_subjects_after": ".",
 	"tt_per_week_one": "{n} Stunde pro Woche",
@@ -693,7 +692,6 @@
 	"rooms_seats": "{n} Plätze",
 	"rooms_all": "Alle Räume ({n})",
 	"rooms_none": "Noch keine Räume. Lege oben den ersten an.",
-	"rooms_missing": "Die Räume-API ist noch nicht verfügbar. Räume können angelegt werden, sobald sie läuft.",
 	"rooms_edit": "{name} bearbeiten",
 	"rooms_delete": "{name} löschen",
 	"rooms_err_admins_only": "Nur Administratoren können Räume verwalten",
@@ -706,7 +704,6 @@
 	"tt_err_choose_weekday": "Bitte wähle einen Wochentag",
 	"tt_err_range": "Die letzte Stunde darf nicht vor der ersten liegen",
 	"tt_err_room_long": "Der Raumname ist zu lang (max. 50 Zeichen)",
-	"tt_err_subject_gone": "Dieses Fach existiert nicht mehr – bitte lade die Seite neu",
 	"tt_err_taken": "Diese Zeit ist bereits belegt",
 	"tt_err_save": "Stunde konnte nicht gespeichert werden",
 	"tt_err_delete": "Stunde konnte nicht gelöscht werden",
@@ -744,4 +741,4 @@
 	"cls_err_groups": "Gruppen konnten nicht gespeichert werden",
 	"av_err_not_found": "Bild nicht gefunden",
 	"login_err_failed": "Anmeldung fehlgeschlagen"
-}
+}
