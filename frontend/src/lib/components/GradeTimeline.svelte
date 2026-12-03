@@ -6,6 +6,8 @@
 	// sind die einzelnen Noten, damit man sieht, woher die Bewegung kommt.
 	// x-Achse: das ganze Jahr, die Trimester als Bänder, keine Datumsangaben;
 	// die Strichlinie "today" zeigt, wie viel vom Jahr schon vorbei ist.
+	// Prognose (likely): gestrichelt vom letzten Stand bis zum Jahresende, dahinter ein
+	// Kegel, der sich bis zum wahrscheinlichen Bereich (low–high) öffnet.
 	import { scalePos, fmtGrade } from '$lib/grades.js';
 	import { m } from '$lib/paraglide/messages.js';
 
@@ -15,6 +17,7 @@
 		trimesters = [],
 		today,
 		passMark = 4.6,
+		likely = null,
 		height = 150
 	} = $props();
 
@@ -45,6 +48,24 @@
 	);
 	let last = $derived(progression.at(-1));
 	let showToday = $derived(today && day(today) > start && day(today) < end);
+
+	// Prognose nur während des Schuljahres (danach steht die echte Endnote fest)
+	let forecast = $derived.by(() => {
+		if (!likely || !last || !showToday || !trimesters.length) return null;
+		const x0 = x(last.date),
+			y0 = y(last.raw),
+			x1 = PAD_L + plotW;
+		return {
+			x0,
+			y0,
+			x1,
+			y1: y(likely.predicted),
+			cone: `M ${x0} ${y0} L ${x1} ${y(likely.high)} L ${x1} ${y(likely.low)} Z`,
+			// Zahl rechts neben dem Punkt; liegt sie auf der Bestehensgrenze (deren Zahl
+			// steht dort schon), dann über bzw. unter den Punkt, nach links gerückt
+			nearPass: Math.abs(y(likely.predicted) - y(passMark)) <= 10
+		};
+	});
 	let label = $derived.by(() => {
 		if (!progression.length) return '';
 		const values = progression.map((p) => p.raw);
@@ -144,6 +165,46 @@
 				stroke-linecap="round"
 				stroke-linejoin="round"
 			/>
+
+			<!-- Prognose: Kegel (wahrscheinlicher Bereich) und gestrichelte Linie zum Jahresende -->
+			{#if forecast}
+				<path d={forecast.cone} fill="var(--color-blue-violet)" opacity="0.1" />
+				<line
+					x1={forecast.x0}
+					y1={forecast.y0}
+					x2={forecast.x1}
+					y2={forecast.y1}
+					stroke="var(--color-blue-violet)"
+					stroke-width="1.5"
+					stroke-dasharray="4 3"
+					opacity="0.8"
+				/>
+				<circle
+					cx={forecast.x1}
+					cy={forecast.y1}
+					r="3.5"
+					fill="white"
+					stroke="var(--color-blue-violet)"
+					stroke-width="1.5"
+				>
+					<title
+						>{m.timeline_forecast({
+							grade: fmtGrade(likely.predicted, 1),
+							low: fmtGrade(likely.low, 1),
+							high: fmtGrade(likely.high, 1)
+						})}</title
+					>
+				</circle>
+				<text
+					x={forecast.nearPass ? forecast.x1 - 2 : forecast.x1 + 6}
+					y={forecast.nearPass
+						? forecast.y1 + (likely.predicted >= passMark ? -7 : 13)
+						: forecast.y1 + 3.5}
+					text-anchor={forecast.nearPass ? 'end' : 'start'}
+					class="fill-blue-violet text-[10px] font-medium">≈{fmtGrade(likely.predicted, 1)}</text
+				>
+			{/if}
+			
 			<circle
 				cx={x(last.date)}
 				cy={y(last.raw)}
