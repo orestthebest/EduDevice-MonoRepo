@@ -91,7 +91,7 @@
 	}
 
 	const summary = $derived(
-		`${WEEKDAYS.find((w) => w.key === draft.weekday)?.label} · ${PERIODS[draft.period_from - 1].start}–${PERIODS[draft.period_to - 1].end} · ` +
+		`${WEEKDAYS.find((w) => w.key === draft.weekday)?.long} · ${PERIODS[draft.period_from - 1].start}–${PERIODS[draft.period_to - 1].end} · ` +
 			`${draft.period_to === draft.period_from ? m.tt_n_period({ n: 1 }) : m.tt_n_periods({ n: draft.period_to - draft.period_from + 1 })}`
 	);
 </script>
@@ -176,7 +176,7 @@
 					<label for="tt-weekday" class="label">{m.tt_weekday()}</label>
 					<select id="tt-weekday" name="weekday" class="input" bind:value={draft.weekday}>
 						{#each WEEKDAYS as w (w.key)}
-							<option value={w.key}>{w.label}</option>
+							<option value={w.key}>{w.long}</option>
 						{/each}
 					</select>
 				</div>

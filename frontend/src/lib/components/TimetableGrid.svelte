@@ -68,7 +68,7 @@
 			<div class="border-b border-l border-line px-3 py-3 {i === mobileDay ? '' : 'hidden'} sm:block
 				{isToday(d) ? 'bg-accent-light/60' : ''}">
 				<p class="text-sm font-semibold {isToday(d) ? 'text-accent-dark' : ''}">
-					{d.label}
+					<span class="lg:hidden">{d.label}</span><span class="hidden lg:inline">{d.long}</span>
 					{#if d.date}<span class="font-normal {isToday(d) ? '' : 'text-subtle'}">{shortDate(d.date)}</span>{/if}
 				</p>
 				<!-- Hinweis aus dem Schulkalender, z. B. "Monday timetable" oder "Sprechtag" -->
@@ -102,7 +102,7 @@
 					<div class="absolute inset-x-0 border-t border-divider" style="top: {top(p.start)}px"></div>
 					{#if editable && !d.off}
 						<button type="button" onclick={() => onCellClick({ day: d, period: p.period })}
-							aria-label={m.tt_add_cell({ day: d.label, n: p.period })}
+							aria-label={m.tt_add_cell({ day: d.long, n: p.period })}
 							class="group absolute inset-x-1 grid cursor-pointer place-items-center rounded-lg border border-dashed border-transparent transition hover:border-accent/50 hover:bg-accent-light/40"
 							style="top: {top(p.start) + 2}px; height: {span(p.period, p.period) - 4}px">
 							<Icon name="plus" class="size-4 text-accent opacity-0 transition group-hover:opacity-100" />

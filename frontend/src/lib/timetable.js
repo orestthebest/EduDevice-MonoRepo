@@ -19,12 +19,13 @@ export const PERIODS = [
 
 // Wochentage wie in der DB ('Mo' ...) + Anzeigename
 // label ist ein Getter: der Text kommt erst beim Zugriff in der aktuellen Sprache
+// label = kurz (Handy), long = ganzes Wort (Laptop/PC)
 export const WEEKDAYS = [
-	{ key: 'Mo', get label() { return m.wd_mo(); } },
-	{ key: 'Di', get label() { return m.wd_di(); } },
-	{ key: 'Mi', get label() { return m.wd_mi(); } },
-	{ key: 'Do', get label() { return m.wd_do(); } },
-	{ key: 'Fr', get label() { return m.wd_fr(); } }
+	{ key: 'Mo', get label() { return m.wd_mo(); }, get long() { return m.wd_monday(); } },
+	{ key: 'Di', get label() { return m.wd_di(); }, get long() { return m.wd_tuesday(); } },
+	{ key: 'Mi', get label() { return m.wd_mi(); }, get long() { return m.wd_wednesday(); } },
+	{ key: 'Do', get label() { return m.wd_do(); }, get long() { return m.wd_thursday(); } },
+	{ key: 'Fr', get label() { return m.wd_fr(); }, get long() { return m.wd_friday(); } }
 ];
 
 // "07:45:00" oder "07:45" -> Stunde 1 (null, wenn die Zeit nicht im Raster liegt)
