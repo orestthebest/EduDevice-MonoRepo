@@ -7,9 +7,6 @@ export function load({ locals }) {
 	if (locals.user) redirect(303, '/');
 }
 
-// Formular-Wert -> Rolle in der DB
-const ROLES = { student: 'schueler', teacher: 'lehrkraft', admin: 'admin' };
-
 export const actions = {
 	// Login über die REST-API (POST /auth/login). Die API prüft das Passwort
 	// und gibt ein Token (JWT) zurück, das wir im Cookie speichern.
@@ -17,9 +14,8 @@ export const actions = {
 		const form = await request.formData();
 		const username = form.get('username')?.toString().trim();
 		const password = form.get('password')?.toString();
-		const role = ROLES[form.get('role')?.toString()];
 
-		if (!username || !password || !role) {
+		if (!username || !password) {
 			return fail(400, { username, error: m.error_fill_all() });
 		}
 
@@ -29,11 +25,6 @@ export const actions = {
 		// Gleiche Meldung für "User existiert nicht" und "falsches Passwort"
 		if (!result) {
 			return fail(400, { username, error: m.error_wrong_credentials() });
-		}
-
-		// Gewählte Rolle muss zur Rolle des Accounts passen
-		if (result.role !== role) {
-			return fail(400, { username, error: m.error_wrong_role() });
 		}
 
 		// Token im Cookie speichern (so lange gültig wie das Token: 60 Minuten)

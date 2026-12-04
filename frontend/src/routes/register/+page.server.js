@@ -6,11 +6,8 @@ export function load({ locals }) {
 	if (locals.user) redirect(303, '/');
 }
 
-// Formular-Wert -> Rolle in der DB. Admin kann man sich NICHT selbst geben.
-const ROLES = { student: 'schueler', teacher: 'lehrkraft' };
-
 export const actions = {
-	// Neuen User über die REST-API anlegen (POST /auth/register) und danach direkt einloggen.
+	// Neuen User über die REST-API anlegen (POST /auth/register, immer als SchülerIn) und danach direkt einloggen.
 	register: async ({ request, cookies, url, getClientAddress }) => {
 		const form = await request.formData();
 		const values = {
@@ -20,16 +17,12 @@ export const actions = {
 			email: form.get('email')?.toString().trim()
 		};
 		const password = form.get('password')?.toString();
-		const role = ROLES[form.get('role')?.toString()];
 
 		if (!values.firstName || !values.lastName || !values.username || !values.email || !password) {
 			return fail(400, { values, error: m.error_fill_all() });
 		}
 		if (password.length < 8) {
 			return fail(400, { values, error: m.error_password_short() });
-		}
-		if (!role) {
-			return fail(400, { values, error: m.error_choose_role() });
 		}
 
 		const res = await api('/auth/register', {
@@ -40,8 +33,7 @@ export const actions = {
 				last_name: values.lastName,
 				username: values.username,
 				email: values.email,
-				password,
-				role
+				password
 			}
 		});
 

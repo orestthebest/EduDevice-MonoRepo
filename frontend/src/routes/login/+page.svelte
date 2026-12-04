@@ -4,14 +4,6 @@
 
 	// form enthält eine Fehlermeldung vom Login-Action.
 	let { form } = $props();
-	// Ausgewählte Rolle (Student ist Standard)
-	let role = $state('student');
-
-	const roles = [
-		{ value: 'student', label: m.role_student() },
-		{ value: 'teacher', label: m.role_teacher() },
-		{ value: 'admin', label: m.role_admin() }
-	];
 </script>
 
 <svelte:head>
@@ -58,23 +50,6 @@
 			/>
 		</div>
 
-		<!-- Rollen-Auswahl: wird beim Login mit der Rolle in der DB verglichen -->
-		<fieldset>
-			<legend class="label">{m.login_sign_in_as()}</legend>
-			<div class="grid grid-cols-3 gap-3">
-				{#each roles as r (r.value)}
-					<label
-						class="cursor-pointer rounded-lg border py-2.5 text-center text-sm font-medium transition
-						{role === r.value
-							? 'border-accent bg-accent-xlight text-accent-dark'
-							: 'border-ghost bg-white text-navy hover:border-accent/50'}"
-					>
-						<input type="radio" name="role" value={r.value} bind:group={role} class="sr-only" />
-						{r.label}
-					</label>
-				{/each}
-			</div>
-		</fieldset>
 		<button type="submit" class="btn-primary">{m.login_button()}</button>
 
 		<!-- Link zur Registrierung für User ohne Account -->

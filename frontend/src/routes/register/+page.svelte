@@ -4,14 +4,6 @@
 
     // form enthält eine evtl. Fehlermeldung vom register-Action.
     let { form } = $props();
-
-    	// Ausgewählte Rolle (Student ist Standard)
-	let role = $state('student');
-
-	const roles = [
-		{ value: 'student', label: m.role_student() },
-		{ value: 'teacher', label: m.role_teacher() }
-	];
 </script>
 
 <svelte:head>
@@ -32,23 +24,6 @@
     <!-- Registrierungs-Formular: schickt die Daten an den register-Action -->
     <form action="?/register" method="POST" class="mt-8 flex flex-col gap-5">
 
-        <!-- Rollen-Auswahl: versteckte Radio-Buttons, gestylt als zwei Buttons -->
-        <fieldset>
-            <legend class="label">{m.register_sign_up_as()}</legend>
-            <div class="grid grid-cols-2 gap-3">
-                {#each roles as r (r.value)}
-                    <label
-                        class="cursor-pointer rounded-lg border py-2.5 text-center text-sm font-medium transition
-                        {role === r.value
-                            ? 'border-accent bg-accent-xlight text-accent-dark'
-                            : 'border-ghost bg-white text-navy hover:border-accent/50'}"
-                    >
-                        <input type="radio" name="role" value={r.value} bind:group={role} class="sr-only" />
-                        {r.label}
-                    </label>
-                {/each}
-            </div>
-        </fieldset>
 
         <!-- Vor- und Nachname nebeneinander -->
         <div class="grid gap-5 sm:grid-cols-2">
