@@ -1,5 +1,5 @@
 """
-EduDevice REST-API - Datenbankmodelle (ORM), Schema V4.17
+EduDevice REST-API - Datenbankmodelle (ORM), Schema V4.19
 Bildet die Tabellen aus Joriks Schema V4 ab, die von der API benutzt werden.
 Die Tabellen werden NICHT von der API erzeugt - das macht das SQL-Schema.
 """
@@ -30,10 +30,10 @@ EXCUSE_STATUS = ("pending", "accepted", "rejected")
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr")
 # V4.8: Arten von Kalendertagen (nur Tage, die vom normalen Wochenplan abweichen)
 CALENDAR_DAY_TYPES = ("holiday", "autonomous_day", "break", "swapped_timetable", "info")
-# V4.15: Gruppen. X/Y ist fix pro Klasse, das Wahlfach fix pro SchuelerIn (geht ueber mehrere Klassen)
+# V4.19: Gruppen sind frei (Tabelle student_groups). Diese Namen gab es bis V4.18 fix, sie werden fuer die
+# alten Endpunkte (GET/PUT /classes/{id}/groups, POST /subjects mit "group") noch verstanden.
 SPLIT_GROUPS = ("X", "Y")
 ELECTIVES = ("MED", "NWTK", "SYT")
-SUBJECT_GROUPS = SPLIT_GROUPS + ELECTIVES
 
 
 # ---------------- Benutzer ----------------
@@ -100,8 +100,6 @@ class StudentClass(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     class_id = Column(Integer, ForeignKey("classes.id"), nullable=False)
-    split_group = Column(Enum(*SPLIT_GROUPS, name="split_group"), nullable=True)   # V4.15: X / Y
-    elective = Column(Enum(*ELECTIVES, name="elective"), nullable=True)            # V4.15: MED / NWTK / SYT
 
 
 class Subject(Base):
@@ -113,14 +111,31 @@ class Subject(Base):
 class ClassSubject(Base):
     """Welche Lehrkraft unterrichtet welches Fach in welcher Klasse."""
     __tablename__ = "class_subjects"
-    # V4.15: eindeutig pro Gruppe. NULL (ganze Klasse) zaehlt in MySQL nicht als doppelt -> prueft die API
-    __table_args__ = (UniqueConstraint("class_id", "subject_id", "group_name", name="uq_class_subject_group"),)
+    # V4.19: eindeutig pro Gruppe. NULL (ganze Klasse) zaehlt in MySQL nicht als doppelt -> prueft die API
+    __table_args__ = (UniqueConstraint("class_id", "subject_id", "group_id", name="uq_class_subject_grp"),)
     id = Column(Integer, primary_key=True, autoincrement=True)
     class_id = Column(Integer, ForeignKey("classes.id"), nullable=False)   # bei Wahlfaechern die "Hauptklasse"
     subject_id = Column(Integer, ForeignKey("subjects.id"), nullable=False)
     teacher_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     image = Column(String(255), nullable=True)          # V4.13: Fachbild, Dateiname in uploads/subjects
-    group_name = Column(Enum(*SUBJECT_GROUPS, name="subject_group"), nullable=True)   # V4.15: NULL = ganze Klasse
+    color = Column(String(7), nullable=True)            # V4.18: Farbe im Stundenplan, #rrggbb, NULL = keine
+    group_id = Column(Integer, ForeignKey("student_groups.id", ondelete="RESTRICT"),
+                      nullable=True)                    # V4.19: NULL = alle SchuelerInnen der Klassen
+
+
+class StudentGroup(Base):
+    """V4.19: frei benannte Gruppe (X, Y, MED, Robotik ...), kann SchuelerInnen aus allen Klassen haben.
+    Heisst nicht "groups", weil GROUPS in MySQL 8 ein reserviertes Wort ist."""
+    __tablename__ = "student_groups"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(50), nullable=False, unique=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class StudentGroupMember(Base):
+    __tablename__ = "student_group_members"
+    group_id = Column(Integer, ForeignKey("student_groups.id", ondelete="CASCADE"), primary_key=True)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
 
 
 class ClassSubjectClass(Base):

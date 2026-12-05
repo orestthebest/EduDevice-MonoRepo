@@ -92,18 +92,21 @@ def class_assignable(class_id: int, db: Session = Depends(get_db),
 def add_student(class_id: int, data: StudentIdIn, db: Session = Depends(get_db),
                 current: m.User = Depends(require_roles("admin"))):
     """SchuelerIn in die Klasse + automatisch in alle Faecher der Klasse (eine Transaktion).
-    V4.15: nur in die Faecher fuer die ganze Klasse - Gruppe und Wahlfach kommen erst mit PUT .../groups."""
+    V4.19: in alle Faecher der Klasse ohne Gruppe (auch die mit mehreren Klassen), und in die Faecher
+    mit Gruppe, wenn die SchuelerIn schon Mitglied der Gruppe ist."""
     c = class_or_404(db, class_id)
     if data.student_id not in {u.id for u in assignable_students(db, c.school_year_id)}:
         raise HTTPException(status_code=400,
                             detail="SchuelerIn nicht gefunden oder in diesem Schuljahr schon in einer Klasse")
     try:
         db.add(m.StudentClass(student_id=data.student_id, class_id=class_id))
-        for (cs_id,) in db.query(m.ClassSubject.id).filter(m.ClassSubject.class_id == class_id,
-                                                           m.ClassSubject.group_name.is_(None)):
+        for (cs_id,) in db.query(m.ClassSubject.id).filter(grp.subjects_of_class(class_id),
+                                                           m.ClassSubject.group_id.is_(None)):
             if not db.query(m.ClassSubjectStudent).filter_by(class_subject_id=cs_id,
                                                              student_id=data.student_id).first():
                 db.add(m.ClassSubjectStudent(class_subject_id=cs_id, student_id=data.student_id))
+        db.flush()
+        grp.sync_class(db, class_id)
         db.commit()
     except Exception:
         db.rollback()
@@ -130,37 +133,64 @@ def remove_student(class_id: int, student_id: int, db: Session = Depends(get_db)
     return {"status": "entfernt", "class_id": class_id, "student_id": student_id}
 
 
-# ---------------- Gruppe X/Y + Wahlfach pro SchuelerIn (V4.15) ----------------
+# ---------------- VERALTET: Gruppe X/Y + Wahlfach pro SchuelerIn (V4.15) ----------------
+# Seit V4.19 gibt es freie Gruppen (/groups). Diese zwei Endpunkte uebersetzen nur noch auf die Gruppen
+# mit den Namen X, Y, MED, NWTK, SYT, damit die WebApp bis zur Umstellung weiter funktioniert.
+def _legacy_group(db: Session, name: str) -> m.StudentGroup:
+    g = grp.group_by_name(db, name)
+    if g is None:
+        g = m.StudentGroup(name=name)
+        db.add(g)
+        db.flush()
+    return g
+
+
 def groups_of(db: Session, class_id: int) -> list[GroupAssignment]:
-    rows = (db.query(m.StudentClass).join(m.User, m.User.id == m.StudentClass.student_id)
-            .filter(m.StudentClass.class_id == class_id, m.User.role == "schueler")
-            .order_by(m.User.last_name, m.User.first_name).all())
-    return [GroupAssignment(student_id=r.student_id, group=r.split_group, elective=r.elective) for r in rows]
+    students = [r[0] for r in db.query(m.StudentClass.student_id).join(m.User, m.User.id == m.StudentClass.student_id)
+                .filter(m.StudentClass.class_id == class_id, m.User.role == "schueler")
+                .order_by(m.User.last_name, m.User.first_name)]
+    names = m.SPLIT_GROUPS + m.ELECTIVES
+    member_of: dict[int, set[str]] = {sid: set() for sid in students}
+    for sid, gname in (db.query(m.StudentGroupMember.student_id, m.StudentGroup.name)
+                       .join(m.StudentGroup, m.StudentGroup.id == m.StudentGroupMember.group_id)
+                       .filter(m.StudentGroup.name.in_(names), m.StudentGroupMember.student_id.in_(students))):
+        member_of[sid].add(gname)
+    pick = lambda have, options: next((o for o in options if o in have), None)  # noqa: E731
+    return [GroupAssignment(student_id=sid, group=pick(member_of[sid], m.SPLIT_GROUPS),
+                            elective=pick(member_of[sid], m.ELECTIVES)) for sid in students]
 
 
-@router.get("/{class_id}/groups", response_model=list[GroupAssignment])
+@router.get("/{class_id}/groups", response_model=list[GroupAssignment], deprecated=True)
 def get_groups(class_id: int, db: Session = Depends(get_db), current: m.User = Depends(require_roles("admin"))):
-    """Gruppe (X/Y) und Wahlfach aller SchuelerInnen der Klasse (null = keine)."""
+    """VERALTET: Gruppe (X/Y) und Wahlfach aller SchuelerInnen der Klasse. Neu: GET /groups/{id}/members."""
     class_or_404(db, class_id)
     return groups_of(db, class_id)
 
 
-@router.put("/{class_id}/groups", response_model=list[GroupAssignment])
+@router.put("/{class_id}/groups", response_model=list[GroupAssignment], deprecated=True)
 def set_groups(class_id: int, data: GroupsIn, db: Session = Depends(get_db),
                current: m.User = Depends(require_roles("admin"))):
-    """Speichert die Zuordnung aller angegebenen SchuelerInnen auf einmal (nicht genannte bleiben gleich)
-    und traegt sie danach automatisch in die passenden Gruppen- und Wahlfach-Faecher ein bzw. aus."""
+    """VERALTET: setzt die Mitgliedschaft in den Gruppen X/Y und MED/NWTK/SYT. Neu: PUT /groups/{id}/members."""
     class_or_404(db, class_id)
-    rows = {r.student_id: r for r in db.query(m.StudentClass).filter(m.StudentClass.class_id == class_id)}
-    unknown = [a.student_id for a in data.assignments if a.student_id not in rows]
+    in_class = {r[0] for r in db.query(m.StudentClass.student_id).filter(m.StudentClass.class_id == class_id)}
+    unknown = [a.student_id for a in data.assignments if a.student_id not in in_class]
     if unknown:
         raise HTTPException(status_code=400, detail=f"SchuelerIn {unknown[0]} ist nicht in dieser Klasse")
     try:
+        touched = set()
         for a in data.assignments:
-            rows[a.student_id].split_group = a.group
-            rows[a.student_id].elective = a.elective
+            for options, chosen in ((m.SPLIT_GROUPS, a.group), (m.ELECTIVES, a.elective)):
+                for name in options:
+                    g = _legacy_group(db, name)
+                    row = db.get(m.StudentGroupMember, (g.id, a.student_id))
+                    if name == chosen and row is None:
+                        db.add(m.StudentGroupMember(group_id=g.id, student_id=a.student_id))
+                    elif name != chosen and row is not None:
+                        db.delete(row)
+                    touched.add(g.id)
         db.flush()
-        grp.sync_class(db, class_id)
+        for gid in touched:
+            grp.sync_group(db, gid)
         db.commit()
     except Exception:
         db.rollback()

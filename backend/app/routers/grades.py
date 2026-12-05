@@ -15,7 +15,8 @@ from app import models as m
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles, role_of
 from app.schemas import GradeBatchIn, GradeIn, GradeOut, GradeUpdate, check_grade_value
-from app.services.access import check_student_in_class, check_teaches, get_class_subject_or_404
+from app.services import groups as grp
+from app.services.access import check_teaches, get_class_subject_or_404
 
 router = APIRouter(prefix="/grades", tags=["Noten"])
 
@@ -31,8 +32,12 @@ def _check_takes_subject(db: Session, student_id: int, cs: m.ClassSubject) -> No
                         m.ClassSubjectStudent.student_id == student_id).first())
     if enrolled is not None:
         return
-    if cs.group_name is None:
-        check_student_in_class(db, student_id, cs.class_id)      # 400, wenn nicht in der Klasse
+    if cs.group_id is None:
+        in_class = (db.query(m.StudentClass)
+                    .filter(m.StudentClass.student_id == student_id,
+                            m.StudentClass.class_id.in_(grp.class_ids_of(db, cs))).first())
+        if in_class is None:
+            raise HTTPException(status_code=400, detail="SchuelerIn ist nicht in dieser Klasse")
         return
     raise HTTPException(status_code=400, detail="SchuelerIn ist in diesem Fach nicht eingetragen")
 

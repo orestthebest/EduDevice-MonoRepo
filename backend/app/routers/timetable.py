@@ -45,13 +45,16 @@ def rows_out(db: Session, entries_query) -> list[TimetableRowOut]:
             .join(m.ClassSubject, m.ClassSubject.id == TE.class_subject_id)
             .join(m.Subject, m.Subject.id == m.ClassSubject.subject_id)
             .join(m.User, m.User.id == m.ClassSubject.teacher_id)
-            .add_columns(m.Subject.name, m.User.last_name, m.User.username, m.ClassSubject.group_name).all())
+            .outerjoin(m.StudentGroup, m.StudentGroup.id == m.ClassSubject.group_id)
+            .add_columns(m.Subject.name, m.User.last_name, m.User.username, m.ClassSubject.group_id,
+                         m.StudentGroup.name, m.ClassSubject.color).all())
     rows.sort(key=lambda r: (WEEKDAY_ORDER.get(r[0].weekday, 9), r[0].start_time, r[1]))
     return [TimetableRowOut(id=e.id, class_subject_id=e.class_subject_id, weekday=e.weekday,
                             period=tt.period_of(e.start_time), start_time=hhmm(e.start_time),
-                            end_time=hhmm(e.end_time), room_id=e.room_id, room=e.room, group=group,
+                            end_time=hhmm(e.end_time), room_id=e.room_id, room=e.room, group=group_name,
+                            group_id=group_id, group_name=group_name, color=color,
                             subject=subject, teacher=last_name, teacher_username=username)
-            for e, subject, last_name, username, group in rows]
+            for e, subject, last_name, username, group_id, group_name, color in rows]
 
 
 # ---------------- Raster ----------------
@@ -96,12 +99,16 @@ def week_query(db: Session, day: date):
 
 
 def week_out(db: Session, monday: date, friday: date, q) -> WeekOut:
+    rows = q.all()
+    gnames = grp.group_names_map(db, [cs.group_id for _, _, cs, *_ in rows])
     lessons = [WeekLessonOut(lesson_id=l.id, date=l.date, period=tt.period_of(e.start_time),
                              start_time=hhmm(e.start_time), end_time=hhmm(e.end_time),
                              class_subject_id=cs.id, subject=subject, class_name=class_name,
                              teacher=last_name, teacher_username=username, room_id=e.room_id,
-                             room=e.room, group=cs.group_name, cancelled=bool(l.cancelled))
-               for l, e, cs, subject, class_name, last_name, username in q.all()]
+                             room=e.room, group=gnames.get(cs.group_id), group_id=cs.group_id,
+                             group_name=gnames.get(cs.group_id), color=cs.color,
+                             cancelled=bool(l.cancelled))
+               for l, e, cs, subject, class_name, last_name, username in rows]
     lessons.sort(key=lambda x: (x.date, x.start_time, x.subject))
 
     calendar = [CalendarDayOut(date=c.date, day_type=c.day_type, has_lessons=c.has_lessons,
@@ -182,7 +189,7 @@ def get_timetable(user_id: int, db: Session = Depends(get_db), current: m.User =
     """Heute gueltige Eintraege. SchuelerIn: Faecher, in denen sie eingetragen ist (V4.15: also auch
     nur ihre Gruppe und ihr Wahlfach), Lehrkraft: eigene Faecher."""
     target = user_or_403_404(db, user_id, current)
-    query = (db.query(TE, m.Subject.name, m.SchoolClass.name)
+    query = (db.query(TE, m.Subject.name, m.SchoolClass.name, m.ClassSubject)
              .join(m.ClassSubject, TE.class_subject_id == m.ClassSubject.id)
              .join(m.Subject, m.ClassSubject.subject_id == m.Subject.id)
              .join(m.SchoolClass, m.ClassSubject.class_id == m.SchoolClass.id)
@@ -196,7 +203,9 @@ def get_timetable(user_id: int, db: Session = Depends(get_db), current: m.User =
     else:
         return []
     rows = sorted(query.all(), key=lambda r: (WEEKDAY_ORDER.get(r[0].weekday, 9), r[0].start_time))
+    gnames = grp.group_names_map(db, [cs.group_id for *_, cs in rows])
     return [TimetableOut(id=t.id, class_subject_id=t.class_subject_id, subject=subject, class_name=cls,
                          weekday=t.weekday, start_time=hhmm(t.start_time), end_time=hhmm(t.end_time),
-                         room_id=t.room_id, room=t.room, period=tt.period_of(t.start_time))
-            for t, subject, cls in rows]
+                         room_id=t.room_id, room=t.room, period=tt.period_of(t.start_time),
+                         group_id=cs.group_id, group_name=gnames.get(cs.group_id), color=cs.color)
+            for t, subject, cls, cs in rows]

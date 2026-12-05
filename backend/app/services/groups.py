@@ -1,23 +1,23 @@
 """
-Gruppen und Wahlfaecher (V4.15).
+Gruppen (V4.19, vorher fix X/Y + Wahlfaecher seit V4.15).
 
-- Jede Klasse hat fix die Gruppen X und Y (student_classes.split_group).
-- Jede SchuelerIn hat hoechstens ein Wahlfach MED / NWTK / SYT (student_classes.elective).
-- Ein Fach (class_subjects) ist fuer die ganze Klasse (group_name NULL), fuer X/Y oder fuer ein Wahlfach.
-  Wahlfaecher koennen mehrere Klassen haben (class_subject_classes).
-- Die SchuelerInnen eines Gruppen-/Wahlfachs (class_subject_students) ergeben sich automatisch und
-  werden nachgezogen, wenn der Admin die Zuordnung aendert. Faecher fuer die ganze Klasse bleiben wie bisher
-  (die Lehrkraft kann dort selbst SchuelerInnen hinzufuegen/entfernen).
+- Der Admin legt Gruppen frei an (student_groups) und bestimmt die Mitglieder (student_group_members).
+  Eine Gruppe kann SchuelerInnen aus allen Klassen haben (z. B. "X" fuer die ganze Schule oder "MED").
+- Ein Fach (class_subjects) hat eine oder mehrere beteiligte Klassen (class_subject_classes, die
+  Hauptklasse class_subjects.class_id zaehlt immer dazu) und optional eine Gruppe (group_id).
+- Wer ist im Fach? SchuelerInnen aus allen beteiligten Klassen - und wenn eine Gruppe gesetzt ist,
+  nur die Mitglieder dieser Gruppe.
+    Mathe 4A ganze Klasse -> Klasse 4A, keine Gruppe
+    D fuer X              -> Klasse 4A + Gruppe "X"
+    MED                   -> Klassen 5A + 5B + Gruppe "MED"
+- Faecher mit Gruppe werden automatisch nachgezogen (sync), wenn sich Mitglieder oder Klassen aendern.
+  Faecher fuer die ganzen Klassen nicht: dort kann die Lehrkraft selbst SchuelerInnen hinzufuegen/entfernen.
 """
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import models as m
-
-
-def is_elective(group: str | None) -> bool:
-    return group in m.ELECTIVES
 
 
 def class_ids_of(db: Session, cs: m.ClassSubject) -> list[int]:
@@ -42,6 +42,17 @@ def class_names_map(db: Session, cs_ids: list[int]) -> dict[int, list[str]]:
     return {k: sorted(v) for k, v in result.items()}
 
 
+def group_names_map(db: Session, group_ids) -> dict[int, str]:
+    ids = {g for g in group_ids if g is not None}
+    if not ids:
+        return {}
+    return dict(db.query(m.StudentGroup.id, m.StudentGroup.name).filter(m.StudentGroup.id.in_(ids)))
+
+
+def group_by_name(db: Session, name: str) -> m.StudentGroup | None:
+    return db.query(m.StudentGroup).filter(m.StudentGroup.name == name).first()
+
+
 def subjects_of_class(class_id: int):
     """SQL-Bedingung: Fach gehoert zur Klasse (Hauptklasse oder beteiligt)."""
     involved = select(m.ClassSubjectClass.class_subject_id).where(m.ClassSubjectClass.class_id == class_id)
@@ -49,21 +60,19 @@ def subjects_of_class(class_id: int):
 
 
 def members(db: Session, cs: m.ClassSubject) -> set[int]:
-    """SchuelerInnen, die laut Gruppe/Wahlfach in dieses Fach gehoeren."""
+    """SchuelerInnen, die in dieses Fach gehoeren: alle beteiligten Klassen, mit Gruppe nur deren Mitglieder."""
     q = (db.query(m.StudentClass.student_id)
-         .join(m.User, m.User.id == m.StudentClass.student_id).filter(m.User.role == "schueler"))
-    if cs.group_name is None:
-        q = q.filter(m.StudentClass.class_id == cs.class_id)
-    elif is_elective(cs.group_name):
-        q = q.filter(m.StudentClass.class_id.in_(class_ids_of(db, cs)), m.StudentClass.elective == cs.group_name)
-    else:
-        q = q.filter(m.StudentClass.class_id == cs.class_id, m.StudentClass.split_group == cs.group_name)
+         .join(m.User, m.User.id == m.StudentClass.student_id)
+         .filter(m.User.role == "schueler", m.StudentClass.class_id.in_(class_ids_of(db, cs))))
+    if cs.group_id is not None:
+        in_group = select(m.StudentGroupMember.student_id).where(m.StudentGroupMember.group_id == cs.group_id)
+        q = q.filter(m.StudentClass.student_id.in_(in_group))
     return {r[0] for r in q}
 
 
 def sync(db: Session, cs: m.ClassSubject) -> None:
-    """class_subject_students eines Gruppen-/Wahlfachs genau auf die Mitglieder setzen."""
-    if cs.group_name is None:
+    """class_subject_students eines Fachs mit Gruppe genau auf die Mitglieder setzen."""
+    if cs.group_id is None:
         return
     should = members(db, cs)
     current = {r[0] for r in db.query(m.ClassSubjectStudent.student_id).filter_by(class_subject_id=cs.id)}
@@ -77,6 +86,24 @@ def sync(db: Session, cs: m.ClassSubject) -> None:
 
 
 def sync_class(db: Session, class_id: int) -> None:
-    """Alle Gruppen-/Wahlfaecher nachziehen, an denen die Klasse beteiligt ist."""
-    for cs in db.query(m.ClassSubject).filter(subjects_of_class(class_id), m.ClassSubject.group_name.isnot(None)):
+    """Alle Faecher mit Gruppe nachziehen, an denen die Klasse beteiligt ist."""
+    for cs in db.query(m.ClassSubject).filter(subjects_of_class(class_id), m.ClassSubject.group_id.isnot(None)):
         sync(db, cs)
+
+
+def sync_group(db: Session, group_id: int) -> None:
+    """Alle Faecher nachziehen, die diese Gruppe benutzen."""
+    for cs in db.query(m.ClassSubject).filter(m.ClassSubject.group_id == group_id):
+        sync(db, cs)
+
+
+def set_members(db: Session, group_id: int, student_ids: set[int]) -> None:
+    """Mitglieder einer Gruppe genau auf student_ids setzen (ohne commit, ohne sync)."""
+    current = {r[0] for r in db.query(m.StudentGroupMember.student_id).filter_by(group_id=group_id)}
+    for sid in student_ids - current:
+        db.add(m.StudentGroupMember(group_id=group_id, student_id=sid))
+    if current - student_ids:
+        (db.query(m.StudentGroupMember)
+           .filter(m.StudentGroupMember.group_id == group_id,
+                   m.StudentGroupMember.student_id.in_(current - student_ids))
+           .delete(synchronize_session=False))

@@ -312,6 +312,9 @@ class TimetableOut(BaseModel):
     room_id: Optional[int] = None         # V4.14
     room: Optional[str] = None
     period: Optional[int] = None          # V4.11: None = Uhrzeit passt nicht ins Raster
+    group_id: Optional[int] = None        # V4.19
+    group_name: Optional[str] = None      # V4.19
+    color: Optional[str] = None           # V4.18
 
 
 class TimetableRowOut(BaseModel):
@@ -324,7 +327,10 @@ class TimetableRowOut(BaseModel):
     end_time: str
     room_id: Optional[int] = None         # V4.14
     room: Optional[str] = None            # Raumname
-    group: Optional[str] = None           # V4.15
+    group: Optional[str] = None           # VERALTET (= group_name)
+    group_id: Optional[int] = None        # V4.19
+    group_name: Optional[str] = None      # V4.19
+    color: Optional[str] = None           # V4.18
     subject: str
     teacher: str                          # Nachname der Lehrkraft
     teacher_username: str
@@ -357,7 +363,10 @@ class WeekLessonOut(BaseModel):
     teacher_username: str
     room_id: Optional[int] = None         # V4.14
     room: Optional[str] = None
-    group: Optional[str] = None           # V4.15: X / Y / Wahlfach, null = ganze Klasse
+    group: Optional[str] = None           # VERALTET (= group_name)
+    group_id: Optional[int] = None        # V4.19: null = ganze Klasse(n)
+    group_name: Optional[str] = None      # V4.19
+    color: Optional[str] = None           # V4.18
     cancelled: bool
 
 
@@ -431,19 +440,60 @@ class SubjectOut(BaseModel):
     file_count: int
     student_count: int
     image: Optional[str] = None  # V4.13: Dateiname mit Zeitstempel (wechselt bei neuem Bild), sonst null
-    group: Optional[str] = None  # V4.15: X / Y / MED / NWTK / SYT, null = ganze Klasse
-    class_names: list[str] = []  # V4.15: alle beteiligten Klassen (Wahlfach: mehrere)
+    group: Optional[str] = None  # VERALTET (= group_name), bleibt bis die WebApp umgestellt ist
+    class_names: list[str] = []  # V4.15: alle beteiligten Klassen
+    group_id: Optional[int] = None    # V4.19: null = alle SchuelerInnen der Klassen
+    group_name: Optional[str] = None  # V4.19
+    color: Optional[str] = None       # V4.18: #rrggbb, null = keine Farbe
 
 
 class SubjectCreateIn(BaseModel):
     class_id: int
     name: str = Field(min_length=1, max_length=150)
-    group: Optional[Literal[models.SUBJECT_GROUPS]] = None          # type: ignore[valid-type]  # V4.15
-    class_ids: Optional[list[int]] = Field(default=None, max_length=20)  # V4.15: nur bei Wahlfaechern mehrere
+    group_id: Optional[int] = None                                   # V4.19: null = ganze Klassen
+    group: Optional[str] = Field(default=None, max_length=50)       # VERALTET: Gruppenname statt group_id
+    class_ids: Optional[list[int]] = Field(default=None, max_length=20)  # V4.19: bei jedem Fach mehrere erlaubt
+
+    @model_validator(mode="after")
+    def _eine_gruppe(self):
+        if self.group_id is not None and self.group is not None:
+            raise ValueError("Entweder group_id oder group angeben, nicht beides")
+        return self
+
+
+HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
+
+
+class SubjectPatchIn(BaseModel):
+    """PATCH /subjects/{id} (V4.18). Nur Felder, die mitgeschickt werden, werden geaendert."""
+    color: Optional[str] = Field(default=None, pattern=HEX_COLOR)
+
+
+# ---------------- Gruppen (V4.19) ----------------
+class StudentGroupOut(BaseModel):
+    id: int
+    name: str
+    member_count: int
+
+
+class StudentGroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+
+
+class StudentGroupMemberOut(BaseModel):
+    student_id: int
+    first_name: str
+    last_name: str
+    class_name: Optional[str] = None
+
+
+class StudentGroupMembersIn(BaseModel):
+    student_ids: list[int] = Field(max_length=2000)
 
 
 class GroupAssignment(BaseModel):
-    """V4.15: Gruppe X/Y und Wahlfach einer SchuelerIn (null = keine)."""
+    """VERALTET (V4.15): Gruppe X/Y und Wahlfach einer SchuelerIn (null = keine).
+    Seit V4.19 nur noch eine Uebersetzung auf die Gruppen mit diesen Namen."""
     student_id: int
     group: Optional[Literal[models.SPLIT_GROUPS]] = None             # type: ignore[valid-type]
     elective: Optional[Literal[models.ELECTIVES]] = None             # type: ignore[valid-type]

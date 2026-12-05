@@ -320,7 +320,7 @@ Alle alten Raum-Texte wurden übernommen (gleiche Namen mit anderer Groß/Kleins
 - Konflikt-Text wie bisher: `"Room K22 is already used by class 5B in period 3"`, geprüft über `room_id`.
 - Alle Stundenplan-Antworten (`/timetable/week`, `/timetable/class/{id}`, `/timetable/{user_id}`, Antwort von `POST /timetable`) haben `room_id` **und** `room` (Name).
 
-## Gruppen X/Y und Wahlfächer (V2.14, Schema V4.15)
+## Gruppen X/Y und Wahlfächer (V2.14, Schema V4.15) – VERALTET, siehe „Gruppen allgemein (V2.16)“
 
 Gruppe X/Y ist fix pro Klasse, das Wahlfach (MED/NWTK/SYT) fix pro SchülerIn. Wahlfächer gehen über mehrere Klassen.
 
@@ -348,3 +348,42 @@ Gruppe X/Y ist fix pro Klasse, das Wahlfach (MED/NWTK/SYT) fix pro SchülerIn. W
 | `GET /subjects/{cs_id}/image` | alle, die das Fach sehen dürfen | `image/webp` 256×256 · `404` kein Bild oder kein Zugriff |
 
 - `SubjectOut.image` = Dateiname mit Zeitstempel (z. B. `"5-1764252000123.webp"`), sonst `null`. Er wechselt bei jedem neuen Bild, also kann `?v=` lange gecacht werden.
+
+
+## Farbe pro Fach (V2.16, Schema V4.18)
+
+| Endpunkt | Wer | Body | Antwort |
+|---|---|---|---|
+| `PATCH /subjects/{cs_id}` | admin | `{ "color": "#7c3aed" }` oder `{ "color": null }` | `200` SubjectOut · `404` · `422` kein gültiges Hex (`#` + 6 Zeichen 0-9/a-f) |
+
+- Gespeichert wird immer klein (`#7C3AED` → `#7c3aed`). Ohne `color` im Body bleibt die Farbe gleich.
+- `color` steht in `SubjectOut` und in allen Stundenplan-Zeilen: `/timetable/week`, `/timetable/class/{id}`,
+  `/timetable/{user_id}` (und `/rooms/{id}/week`). `null` = keine Farbe.
+
+## Gruppen allgemein (V2.16, Schema V4.19)
+
+Admin legt Gruppen frei an, die Lehrkraft wählt beim Fach eine. Eine Gruppe kann SchülerInnen aus allen Klassen haben.
+**Wer ist in einem Fach?** SchülerInnen aus allen beteiligten Klassen – und wenn `group_id` gesetzt ist, nur die
+Mitglieder dieser Gruppe. Beispiele: Mathe 4A = Klasse 4A ohne Gruppe · D für X = Klasse 4A + Gruppe „X“ ·
+MED = Klassen 5A + 5B + Gruppe „MED“. Die bisherigen X, Y, MED, NWTK, SYT sind jetzt ganz normale Gruppen
+(die Migration hat die Zuordnungen übernommen).
+
+| Endpunkt | Wer | Body | Antwort |
+|---|---|---|---|
+| `GET /groups` | admin, lehrkraft | – | `[{id, name, member_count}]` nach Name |
+| `POST /groups` | admin | `{ "name": "Robotik" }` | `201` · `409` Name gibt es schon (Groß/klein egal) · `422` leer/über 50 Zeichen |
+| `PATCH /groups/{id}` | admin | `{ "name": "..." }` | `200` · `404` · `409` |
+| `DELETE /groups/{id}` | admin | – | `204` · `404` · `409` noch Fächer mit dieser Gruppe |
+| `GET /groups/{id}/members` | admin | – | `[{student_id, first_name, last_name, class_name}]` |
+| `PUT /groups/{id}/members` | admin | `{ "student_ids": [3, 7, 12] }` | `200` neue Liste · `400` eine ID ist keine SchülerIn. Setzt die Mitglieder **genau** so und zieht alle Fächer mit dieser Gruppe nach |
+| `POST /subjects` | lehrkraft | `{ "class_id": 4, "name": "MED", "group_id": 3, "class_ids": [4, 5] }` | `201` · `400` Klasse/Gruppe gibt es nicht · `409` gleiches Fach mit gleicher Gruppe (oder beide ohne) in einer der Klassen schon da |
+
+- `class_ids` ist jetzt bei **jedem** Fach erlaubt (nicht nur Wahlfächer), `class_id` ist immer dabei.
+- `SubjectOut` und alle Stundenplan-Zeilen haben `group_id` + `group_name` (`null` = ganze Klasse(n)).
+- Fach ohne Gruppe: Lehrkraft kann wie bisher SchülerInnen hinzufügen/entfernen. Fach mit Gruppe: die Liste kommt
+  aus den Mitgliedern (`addable-students` ist leer, Entfernen gibt `400`).
+- Kommt eine SchülerIn neu in eine Klasse, landet sie automatisch in den Fächern ohne Gruppe und in den Fächern mit
+  Gruppe, in der sie schon Mitglied ist.
+- **Übergang:** Das alte Feld `group` (Name) in SubjectOut/Stundenplan, `"group": "X"` bei `POST /subjects` und
+  `GET/PUT /classes/{id}/groups` funktionieren noch (übersetzt auf die Gruppen X/Y/MED/NWTK/SYT), damit die
+  WebApp bis zur Umstellung läuft. Sag Bescheid, wenn du umgestellt hast, dann entferne ich sie.

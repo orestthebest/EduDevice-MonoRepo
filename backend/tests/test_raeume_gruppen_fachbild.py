@@ -1,4 +1,5 @@
 """Tests V4.13-V4.15 (API 2.14): Fachbild, Raeume, Gruppen X/Y und Wahlfaecher.
+Seit V4.19 laufen die Gruppen-Tests ueber die alten Endpunkte (Uebersetzung auf freie Gruppen).
 Eigene Klassen 8G und 8H (gleiches Schuljahr) mit eigener Lehrkraft und SchuelerInnen.
 Tokens werden direkt erzeugt (kein Login -> kein Rate-Limit)."""
 
@@ -170,7 +171,8 @@ def test_gruppen_und_wahlfaecher(client, w):
     assert _subject(client, w, "D 8G", "X").status_code == 409
     assert _subject(client, w, "AM 8G").status_code == 201
     assert _subject(client, w, "AM 8G").status_code == 409                          # NULL doppelt
-    assert _subject(client, w, "AM 8G", class_ids=[w["kg"], w["kh"]]).status_code == 400  # kein Wahlfach
+    # V4.19: mehrere Klassen bei jedem Fach erlaubt - hier 409, weil 8G "AM 8G" schon hat
+    assert _subject(client, w, "AM 8G", class_ids=[w["kg"], w["kh"]]).status_code == 409
 
     # Wahlfach ueber zwei Klassen
     med = _subject(client, w, "MEDT 8", "MED", [w["kh"]]).json()

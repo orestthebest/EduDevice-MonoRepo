@@ -17,7 +17,7 @@ from app import models as m
 from app.core.config import SUBJECT_IMAGE_DIR, SUBJECT_IMAGE_MAX_BYTES
 from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
-from app.schemas import StudentIdIn, StudentOut, SubjectCreateIn, SubjectOut
+from app.schemas import StudentIdIn, StudentOut, SubjectCreateIn, SubjectOut, SubjectPatchIn
 from app.routers.users import make_avatar
 from app.services.access import (filter_subjects_for_user, own_subject_or_403, student_out,
                                  subject_for_user_or_404, subject_query, teacher_or_admin_or_403,
@@ -58,10 +58,9 @@ def subject_names(db: Session = Depends(get_db), current: m.User = Depends(requi
 def create_subject(data: SubjectCreateIn, db: Session = Depends(get_db),
                    current: m.User = Depends(require_roles("lehrkraft"))):
     """1. Fachname suchen/anlegen  2. class_subjects anlegen  3. SchuelerInnen eintragen.
-    V4.15: group = null (ganze Klasse), X/Y (Gruppe der Klasse) oder MED/NWTK/SYT (Wahlfach).
-    Nur Wahlfaecher duerfen mehrere Klassen haben (class_ids, die Klasse class_id ist immer dabei).
-    SchuelerInnen: ganze Klasse -> alle der Klasse, X/Y -> die der Gruppe, Wahlfach -> alle mit diesem
-    Wahlfach aus allen beteiligten Klassen."""
+    V4.19: class_ids = alle beteiligten Klassen (class_id ist immer dabei), bei jedem Fach erlaubt.
+    group_id = null -> alle SchuelerInnen dieser Klassen, sonst nur die Mitglieder der Gruppe.
+    Das alte Feld "group" (Gruppenname) wird noch verstanden, bis die WebApp umgestellt ist."""
     name = data.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Bitte einen Fachnamen eingeben")
@@ -69,12 +68,18 @@ def create_subject(data: SubjectCreateIn, db: Session = Depends(get_db),
     if klasse is None:
         raise HTTPException(status_code=400, detail="Diese Klasse existiert nicht")
     class_ids = sorted(set(data.class_ids or []) | {data.class_id})
-    if len(class_ids) > 1 and not grp.is_elective(data.group):
-        raise HTTPException(status_code=400, detail="Nur Wahlfaecher koennen mehrere Klassen haben")
     others = db.query(m.SchoolClass).filter(m.SchoolClass.id.in_(class_ids)).all()
     if len(others) != len(class_ids) or any(c.school_year_id != klasse.school_year_id for c in others):
         raise HTTPException(status_code=400, detail="Eine der Klassen existiert nicht (oder anderes Schuljahr)")
-    target = f' fuer {data.group}' if data.group else ''
+    group = None
+    if data.group_id is not None:
+        group = db.get(m.StudentGroup, data.group_id)
+    elif data.group is not None:
+        group = grp.group_by_name(db, data.group)
+    if (data.group_id is not None or data.group is not None) and group is None:
+        raise HTTPException(status_code=400, detail="Diese Gruppe existiert nicht")
+    group_id = group.id if group else None
+    target = f' fuer {group.name}' if group else ''
     duplicate = HTTPException(status_code=409, detail=f'Diese Klasse hat das Fach "{name}"{target} schon')
     try:
         subject = db.query(m.Subject).filter(m.Subject.name == name).first()
@@ -82,15 +87,16 @@ def create_subject(data: SubjectCreateIn, db: Session = Depends(get_db),
             subject = m.Subject(name=name)
             db.add(subject)
             db.flush()
-        # gleiches Fach + gleiche Gruppe in einer der Klassen schon da? (NULL = ganze Klasse, prueft die API)
+        # gleiches Fach + gleiche Gruppe in einer der Klassen schon da? (NULL = ganze Klasse, prueft die API,
+        # weil ein UNIQUE-Schluessel in MySQL NULL nie als doppelt sieht)
         same = (db.query(m.ClassSubject)
                 .filter(m.ClassSubject.subject_id == subject.id,
-                        m.ClassSubject.group_name.is_(None) if data.group is None
-                        else m.ClassSubject.group_name == data.group).all())
+                        m.ClassSubject.group_id.is_(None) if group_id is None
+                        else m.ClassSubject.group_id == group_id).all())
         if any(set(grp.class_ids_of(db, x)) & set(class_ids) for x in same):
             raise duplicate
         cs = m.ClassSubject(class_id=data.class_id, subject_id=subject.id, teacher_id=current.id,
-                            group_name=data.group)
+                            group_id=group_id)
         db.add(cs)
         db.flush()
         for cid in class_ids:
@@ -110,6 +116,20 @@ def create_subject(data: SubjectCreateIn, db: Session = Depends(get_db),
 
 @router.get("/{cs_id}", response_model=SubjectOut)
 def get_subject(cs_id: int, db: Session = Depends(get_db), current: m.User = Depends(get_current_user)):
+    return subject_for_user_or_404(db, cs_id, current)
+
+
+@router.patch("/{cs_id}", response_model=SubjectOut)
+def patch_subject(cs_id: int, data: SubjectPatchIn, db: Session = Depends(get_db),
+                  current: m.User = Depends(require_roles("admin"))):
+    """V4.18: Farbe im Stundenplan setzen ({"color": "#7c3aed"}) oder entfernen ({"color": null}).
+    Nur mitgeschickte Felder werden geaendert. 422 bei ungueltiger Farbe."""
+    cs = db.get(m.ClassSubject, cs_id)
+    if cs is None:
+        raise HTTPException(status_code=404, detail="Fach nicht gefunden")
+    if "color" in data.model_fields_set:
+        cs.color = data.color.lower() if data.color else None
+    db.commit()
     return subject_for_user_or_404(db, cs_id, current)
 
 
@@ -144,8 +164,8 @@ def delete_subject(cs_id: int, db: Session = Depends(get_db),
 # ---------------- SchuelerInnen eines Fachs (nur Lehrkraft des Fachs) ----------------
 def addable_students(db: Session, cs: m.ClassSubject) -> list[m.User]:
     """Nur SchuelerInnen aus den Klassen des Fachs, die noch nicht eingetragen sind.
-    V4.15: bei Gruppen-/Wahlfaechern niemand - die Liste ergibt sich aus der Zuordnung (PUT /classes/{id}/groups)."""
-    if cs.group_name is not None:
+    V4.19: bei Faechern mit Gruppe niemand - die Liste ergibt sich aus den Gruppenmitgliedern."""
+    if cs.group_id is not None:
         return []
     already = select(m.ClassSubjectStudent.student_id).where(m.ClassSubjectStudent.class_subject_id == cs.id)
     return (db.query(m.User).join(m.StudentClass, m.StudentClass.student_id == m.User.id)
@@ -192,9 +212,9 @@ def subject_add_student(cs_id: int, data: StudentIdIn, db: Session = Depends(get
 def subject_remove_student(cs_id: int, student_id: int, db: Session = Depends(get_db),
                            current: m.User = Depends(require_roles("lehrkraft"))):
     cs = own_subject_or_403(db, cs_id, current)
-    if cs.group_name is not None:
+    if cs.group_id is not None:
         raise HTTPException(status_code=400,
-                            detail="Bei Gruppen und Wahlfaechern aendert der Admin die Zuordnung in der Klasse")
+                            detail="Bei Faechern mit Gruppe aendert der Admin die Mitglieder der Gruppe")
     db.query(m.ClassSubjectStudent).filter_by(class_subject_id=cs_id, student_id=student_id).delete()
     db.commit()
     return {"status": "entfernt", "class_subject_id": cs_id, "student_id": student_id}

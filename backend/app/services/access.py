@@ -75,18 +75,20 @@ def subject_query(db: Session):
                      .where(m.ClassSubjectStudent.class_subject_id == m.ClassSubject.id)
                      .correlate(m.ClassSubject).scalar_subquery())
     return (db.query(m.ClassSubject, m.Subject.name, m.SchoolClass.name,
-                     m.User.first_name, m.User.last_name, file_count, student_count)
+                     m.User.first_name, m.User.last_name, file_count, student_count, m.StudentGroup.name)
             .join(m.Subject, m.Subject.id == m.ClassSubject.subject_id)
             .join(m.SchoolClass, m.SchoolClass.id == m.ClassSubject.class_id)
-            .join(m.User, m.User.id == m.ClassSubject.teacher_id))
+            .join(m.User, m.User.id == m.ClassSubject.teacher_id)
+            .outerjoin(m.StudentGroup, m.StudentGroup.id == m.ClassSubject.group_id))
 
 
 def to_subject_out(row, class_names: list[str] | None = None) -> SubjectOut:
-    cs, subject_name, class_name, t_first, t_last, files, students = row
+    cs, subject_name, class_name, t_first, t_last, files, students, group_name = row
     return SubjectOut(id=cs.id, teacher_id=cs.teacher_id, subject_name=subject_name,
                       class_name=class_name, teacher_name=f"{t_first} {t_last}",
                       file_count=files or 0, student_count=students or 0, image=cs.image,
-                      group=cs.group_name, class_names=class_names or [class_name])
+                      group=group_name, group_id=cs.group_id, group_name=group_name, color=cs.color,
+                      class_names=class_names or [class_name])
 
 
 def subject_for_user_or_404(db: Session, cs_id: int, user: m.User) -> SubjectOut:
