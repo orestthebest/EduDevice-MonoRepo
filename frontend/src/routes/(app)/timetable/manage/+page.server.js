@@ -75,6 +75,18 @@ async function deleteSlots(locals, ids) {
 	return { ok: true };
 }
 
+// Farbe gilt fürs ganze Fach (alle Stunden in allen Klassen) -> nur speichern, wenn sie geändert wurde
+async function saveColor(locals, form, classSubjectId) {
+	if (!form.has('color')) return null;
+	const color = form.get('color')?.toString() || null; // "" = keine Farbe
+	const before = form.get('color_before')?.toString() || null;
+	if (color === before) return null;
+	if (color && !/^#[0-9a-f]{6}$/i.test(color)) return m.tt_err_color();
+
+	const res = await timetableApi(`/subjects/${classSubjectId}`, locals, { method: 'PATCH', json: { color } });
+	return res.ok ? null : await errorText(res, m.tt_err_color());
+}
+
 export const actions = {
 	// Neue Unterrichtseinheit: Fach + Wochentag + Stunden von–bis + Raum
 	create: async ({ request, locals }) => {
@@ -86,6 +98,9 @@ export const actions = {
 
 		const created = await createLesson(locals, lesson);
 		if (!created.ok) return fail(created.status, { error: created.error });
+
+		const colorError = await saveColor(locals, form, lesson.class_subject_id);
+		if (colorError) return fail(400, { error: colorError });
 		return { created: true };
 	},
 
@@ -110,6 +125,8 @@ export const actions = {
 			await createLesson(locals, previous);
 			return fail(created.status, { error: created.error });
 		}
+		const colorError = await saveColor(locals, form, lesson.class_subject_id);
+		if (colorError) return fail(400, { error: colorError });
 		return { updated: true };
 	},
 
