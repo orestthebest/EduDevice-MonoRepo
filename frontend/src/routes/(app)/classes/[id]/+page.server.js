@@ -1,8 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
 import { api, apiJson } from '$lib/server/api.js';
-import { timetableApi } from '$lib/server/timetable.js';
-import { errorText } from '$lib/server/quiz.js';
-import { SPLIT_GROUPS, isElective } from '$lib/groups.js';
 import { m } from '$lib/paraglide/messages.js';
 
 // Eine Klasse mit ihren Schülern – nur für Admins
@@ -13,15 +10,15 @@ export async function load({ params, locals }) {
 	const base = `/classes/${params.id}`;
 
 	// apiJson zeigt bei 404 automatisch die Fehlerseite ("Klasse nicht gefunden")
-	const [schoolClass, students, assignableStudents, teachers, groups] = await Promise.all([
+	const [schoolClass, students, assignableStudents, teachers] = await Promise.all([
 		apiJson(base, { token }),
 		apiJson(`${base}/students`, { token }),
 		apiJson(`${base}/assignable-students`, { token }),
-		apiJson('/users?role=lehrkraft', { token }), // für die Klassenvorstand-Auswahl
-		apiJson(`${base}/groups`, { token }) // Gruppe X/Y + Wahlfach pro SchülerIn
+		apiJson('/users?role=lehrkraft', { token }) // für die Klassenvorstand-Auswahl
 	]);
 
-	return { schoolClass, students, assignableStudents, teachers, groups };
+	// Gruppen (X/Y, Wahlfächer …) werden jetzt auf der Seite /groups verwaltet
+	return { schoolClass, students, assignableStudents, teachers };
 }
 
 export const actions = {
@@ -69,28 +66,4 @@ export const actions = {
 		if (!res.ok) return fail(res.status, { teacherError: m.cls_err_save_teacher() });
 		return { teacherSaved: true };
 	},
-
-	// Gruppe (X/Y) + Wahlfach aller SchülerInnen auf einmal speichern.
-	// Formular: group_<id> und elective_<id> pro SchülerIn ("" = keine)
-	saveGroups: async ({ request, params, locals }) => {
-		const form = await request.formData();
-		const assignments = [];
-
-		for (const [key, value] of form) {
-			const match = key.match(/^group_(\d+)$/);
-			if (!match) continue;
-			const studentId = Number(match[1]);
-			const group = value.toString() || null;
-			const elective = form.get(`elective_${studentId}`)?.toString() || null;
-
-			if (group && !SPLIT_GROUPS.includes(group)) return fail(400, { groupError: m.cls_err_groups() });
-			if (elective && !isElective(elective)) return fail(400, { groupError: m.cls_err_groups() });
-			assignments.push({ student_id: studentId, group, elective });
-		}
-
-		// Die API trägt die SchülerInnen danach automatisch in die passenden Gruppen-/Wahlfach-Fächer ein
-		const res = await timetableApi(`/classes/${params.id}/groups`, locals, { method: 'PUT', json: { assignments } });
-		if (!res.ok) return fail(res.status, { groupError: await errorText(res, m.cls_err_groups()) });
-		return { groupsSaved: true };
-	}
 };

@@ -785,6 +785,7 @@
 	"cls_save_groups": "Ruaj grupet",
 	"cls_groups_saved": "Grupet u ruajtën.",
 	"cls_err_groups": "Grupet nuk mund të ruheshin",
+	"cls_manage_groups": "Menaxho grupet",
 	"av_err_not_found": "Fotoja nuk u gjet",
 	"login_err_failed": "Kyçja dështoi",
 	"nav_groups": "Grupet",

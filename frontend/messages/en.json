@@ -785,6 +785,7 @@
 	"cls_save_groups": "Save groups",
 	"cls_groups_saved": "Groups saved.",
 	"cls_err_groups": "Could not save the groups",
+	"cls_manage_groups": "Manage groups",
 	"av_err_not_found": "Image not found",
 	"login_err_failed": "Login failed",
 	"nav_groups": "Groups",
