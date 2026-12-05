@@ -141,8 +141,8 @@
 							<!-- Fachname + Gruppe (X/Y oder Wahlfach) als kleines Kürzel daneben -->
 							<span class="flex items-center gap-1">
 								<span class="truncate text-sm font-semibold {b.cancelled ? 'line-through' : ''}">{b.subject}</span>
-								{#if b.group}
-									<span class="shrink-0 rounded bg-accent-light px-1 text-[10px] font-semibold text-accent-dark">{b.group}</span>
+								{#if b.group_name}
+									<span class="shrink-0 rounded bg-accent-light px-1 text-[10px] font-semibold text-accent-dark">{b.group_name}</span>
 								{/if}
 							</span>
 							{#each details as field (field)}

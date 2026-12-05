@@ -17,7 +17,7 @@
 					...s,
 					subject: subject?.subject_name ?? m.tt_unknown_subject(),
 					teacher: subject?.teacher_name,
-					group: s.group ?? subject?.group ?? null,
+					group_name: s.group_name ?? subject?.group_name ?? null,
 					color: s.color ?? subject?.color ?? null
 				};
 			}),
@@ -176,7 +176,7 @@
 					<select id="tt-subject" name="class_subject_id" required class="input" bind:value={draft.class_subject_id}>
 						<option value="" disabled>{m.tt_choose_subject()}</option>
 						{#each data.subjects as s (s.id)}
-							<option value={s.id}>{s.subject_name}{s.group ? ` · ${s.group}` : ''} · {s.teacher_name}</option>
+							<option value={s.id}>{s.subject_name}{s.group_name ? ` · ${s.group_name}` : ''} · {s.teacher_name}</option>
 						{/each}
 					</select>
 				</div>
