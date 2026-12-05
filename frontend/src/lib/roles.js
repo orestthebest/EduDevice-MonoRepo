@@ -38,7 +38,8 @@ export const NAV = {
 			{ href: '/subjects', label: m.nav_all_subjects, icon: 'grid' },
 			{ href: '/excuses/review', label: m.nav_excuse_review, icon: 'clipboard' },
 			{ href: '/timetable/manage', label: m.nav_timetables, icon: 'clock' },
-			{ href: '/rooms', label: m.nav_rooms, icon: 'door' }
+			{ href: '/rooms', label: m.nav_rooms, icon: 'door' },
+			{ href: '/groups', label: m.nav_groups, icon: 'tag' }
 		]
 	}
 };
