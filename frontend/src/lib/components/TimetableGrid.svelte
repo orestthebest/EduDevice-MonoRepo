@@ -1,6 +1,6 @@
 <script>
 	import Icon from '$lib/components/Icon.svelte';
-	import { PERIODS, subjectColor, shortDate } from '$lib/timetable.js';
+	import { PERIODS, tint, shortDate } from '$lib/timetable.js';
 	import { m } from '$lib/paraglide/messages.js';
 
 	// Wochenraster wie in WebUntis – für die Ansicht (M-3) und die Verwaltung (M-4)
@@ -129,12 +129,14 @@
 						onclick={editable ? () => onBlockClick(b) : undefined}
 						role={editable ? undefined : 'group'}
 						class="absolute z-10 flex overflow-hidden rounded-lg border border-line text-left shadow-sm transition
-						{b.cancelled ? 'bg-surface opacity-60' : 'bg-white'}
+						{b.cancelled ? 'bg-surface opacity-60' : b.color ? '' : 'bg-white'}
 						{editable ? 'cursor-pointer hover:border-accent hover:shadow-md' : ''}"
 						style="top: {top(PERIODS[b.from - 1].start) + 2}px; height: {span(b.from, b.to) - 4}px;
-						left: calc({(b.col / b.cols) * 100}% + 4px); width: calc({100 / b.cols}% - 8px)"
+						left: calc({(b.col / b.cols) * 100}% + 4px); width: calc({100 / b.cols}% - 8px);
+						{b.color && !b.cancelled ? `background-color: ${tint(b.color)}; border-color: ${tint(b.color, 35)};` : ''}"
 					>
-						<span class="w-1 shrink-0" style="background: {subjectColor(b.subject)}"></span>
+						<!-- Farbbalken nur, wenn der Admin dem Fach eine Farbe gegeben hat -->
+						{#if b.color}<span class="w-1 shrink-0" style="background: {b.color}"></span>{/if}
 						<span class="min-w-0 flex-1 px-2 py-1.5">
 							<!-- Fachname + Gruppe (X/Y oder Wahlfach) als kleines Kürzel daneben -->
 							<span class="flex items-center gap-1">

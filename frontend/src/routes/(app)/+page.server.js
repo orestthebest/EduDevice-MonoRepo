@@ -123,6 +123,7 @@ async function timetableToday(locals) {
 			.sort((a, b) => a.from - b.from || a.col - b.col)
 			.map((b) => ({
 				subject: b.subject,
+				color: b.color ?? null,
 				teacher: b.teacher,
 				room: b.room,
 				cancelled: Boolean(b.cancelled),

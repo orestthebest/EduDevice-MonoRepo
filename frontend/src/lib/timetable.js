@@ -122,15 +122,11 @@ function groupByDay(blocks) {
 }
 
 // ---------- Farben ----------
-// Jedes Fach bekommt immer dieselbe Markenfarbe (für den Balken links am Block).
-// Nur die vier Farben des Brand-Verlaufs – Funktionsfarben (grün/gelb/rot) sind für Status reserviert.
-const SUBJECT_COLORS = ['#8b2fe8', '#00a3ff', '#4a5ff7', '#433896'];
+// Farben, die der Admin einem Fach geben kann (Marke + gut unterscheidbare Töne). Ohne Farbe = weiß.
+export const SUBJECT_PALETTE = ['#8b2fe8', '#4a5ff7', '#00a3ff', '#0d9488', '#16a34a', '#d97706', '#e11d48', '#db2777'];
 
-export function subjectColor(name = '') {
-	let hash = 0;
-	for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-	return SUBJECT_COLORS[hash % SUBJECT_COLORS.length];
-}
+// Helle Tönung der Fachfarbe als Hintergrund einer Stunde (null = keine Farbe)
+export const tint = (color, percent = 14) => (color ? `color-mix(in srgb, ${color} ${percent}%, white)` : null);
 
 
 // "09:35:00" -> "3rd period" / "3. Stunde" / "Ora 3" (liegt die Zeit nicht im Raster: einfach die Uhrzeit)

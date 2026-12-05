@@ -17,7 +17,8 @@
 					...s,
 					subject: subject?.subject_name ?? m.tt_unknown_subject(),
 					teacher: subject?.teacher_name,
-					group: s.group ?? subject?.group ?? null
+					group: s.group ?? subject?.group ?? null,
+					color: s.color ?? subject?.color ?? null
 				};
 			}),
 			'weekday'
