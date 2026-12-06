@@ -811,5 +811,19 @@
 	"grp_err_save": "Grupi nuk mund të ruhej",
 	"grp_err_delete": "Grupi nuk mund të fshihej",
 	"grp_err_save_members": "Anëtarët nuk mund të ruheshin",
-	"grp_err_not_student": "Një nga personat e zgjedhur nuk është nxënës"
+	"grp_err_not_student": "Një nga personat e zgjedhur nuk është nxënës",
+	"nav_users": "Përdoruesit",
+	"usr_subtitle": "Krijoni llogari për mësuesit dhe nxënësit. Mësuesit nuk mund të regjistrohen vetë.",
+	"usr_add": "Krijo llogari",
+	"usr_role": "Roli",
+	"usr_start_password": "Fjalëkalimi fillestar",
+	"usr_generate": "Gjenero",
+	"usr_password_hint": "Jepini këtë fjalëkalim personit. Mund ta ndryshojë te profili ose të vendosë një të ri me \"Keni harruar fjalëkalimin?\".",
+	"usr_created": "Llogaria për {name} u krijua · Përdoruesi: {username}",
+	"usr_tab_teachers": "Mësuesit",
+	"usr_tab_students": "Nxënësit",
+	"usr_count": "{n} llogari",
+	"usr_none": "Ende nuk ka llogari.",
+	"usr_err_admins_only": "Vetëm administratorët mund të krijojnë llogari",
+	"usr_err_failed": "Llogaria nuk mund të krijohej"
 }

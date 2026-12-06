@@ -811,5 +811,19 @@
 	"grp_err_save": "Could not save the group",
 	"grp_err_delete": "Could not delete the group",
 	"grp_err_save_members": "Could not save the members",
-	"grp_err_not_student": "One of the selected people is not a student"
+	"grp_err_not_student": "One of the selected people is not a student",
+	"nav_users": "Users",
+	"usr_subtitle": "Create accounts for teachers and students. Teachers can't register themselves.",
+	"usr_add": "Create account",
+	"usr_role": "Role",
+	"usr_start_password": "Starting password",
+	"usr_generate": "Generate",
+	"usr_password_hint": "Give this password to the person. They can change it in their profile or set a new one with \"Forgot password?\".",
+	"usr_created": "Account for {name} created · Username: {username}",
+	"usr_tab_teachers": "Teachers",
+	"usr_tab_students": "Students",
+	"usr_count": "{n} accounts",
+	"usr_none": "No accounts yet.",
+	"usr_err_admins_only": "Only administrators can create accounts",
+	"usr_err_failed": "Could not create the account"
 }

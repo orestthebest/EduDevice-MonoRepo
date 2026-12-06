@@ -811,5 +811,19 @@
 	"grp_err_save": "Gruppe konnte nicht gespeichert werden",
 	"grp_err_delete": "Gruppe konnte nicht gelöscht werden",
 	"grp_err_save_members": "Mitglieder konnten nicht gespeichert werden",
-	"grp_err_not_student": "Eine ausgewählte Person ist keine SchülerIn"
+	"grp_err_not_student": "Eine ausgewählte Person ist keine SchülerIn",
+	"nav_users": "Benutzer",
+	"usr_subtitle": "Lege Konten für Lehrkräfte und SchülerInnen an. Lehrkräfte können sich nicht selbst registrieren.",
+	"usr_add": "Konto anlegen",
+	"usr_role": "Rolle",
+	"usr_start_password": "Startpasswort",
+	"usr_generate": "Erzeugen",
+	"usr_password_hint": "Gib das Passwort der Person weiter. Sie kann es im Profil ändern oder über „Passwort vergessen?“ ein neues setzen.",
+	"usr_created": "Konto für {name} angelegt · Benutzername: {username}",
+	"usr_tab_teachers": "Lehrkräfte",
+	"usr_tab_students": "SchülerInnen",
+	"usr_count": "{n} Konten",
+	"usr_none": "Noch keine Konten.",
+	"usr_err_admins_only": "Nur Administratoren können Konten anlegen",
+	"usr_err_failed": "Das Konto konnte nicht angelegt werden"
 }
