@@ -1,7 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { api, apiJson } from '$lib/server/api.js';
 import { m } from '$lib/paraglide/messages.js';
-import { SPLIT_GROUPS, isElective } from '$lib/groups.js';
 
 // Alle Fächer laden, die der User sehen darf (die API filtert nach Rolle)
 // Lehrer bekommen zusätzlich Klassen + Fachnamen für den "New subject"-Dialog
@@ -9,13 +8,14 @@ export async function load({ locals }) {
 	const token = locals.token;
 	const isTeacher = locals.user.role === 'lehrkraft';
 
-	const [subjects, classes, subjectNames] = await Promise.all([
+	const [subjects, classes, subjectNames, groups] = await Promise.all([
 		apiJson('/subjects', { token }),
 		isTeacher ? apiJson('/classes', { token }) : [],
-		isTeacher ? apiJson('/subjects/names', { token }) : []
+		isTeacher ? apiJson('/subjects/names', { token }) : [],
+		isTeacher ? apiJson('/groups', { token }) : [] // vom Admin angelegte Gruppen (X, Y, MED, Robotik …)
 	]);
 
-	return { subjects, classes, subjectNames };
+	return { subjects, classes, subjectNames, groups };
 }
 
 export const actions = {
@@ -32,20 +32,16 @@ export const actions = {
 			return fail(400, { name, error: m.subj_err_name_long() });
 		}
 
-		// Für wen? "" = ganze Klasse, X/Y = Gruppe der Klasse, MED/NWTK/SYT = Wahlfach
-		const group = form.get('group')?.toString() || null;
-		if (group && !SPLIT_GROUPS.includes(group) && !isElective(group)) {
-			return fail(400, { name, error: m.subj_err_group() });
-		}
-		// Wahlfach: weitere Klassen dazu (die gewählte Klasse ist immer dabei)
-		const classIds = isElective(group)
-			? [...new Set([classId, ...form.getAll('class_ids').map(Number).filter(Boolean)])]
-			: [classId];
+		// Für wen? "" = ganze Klasse(n), sonst eine Gruppe -> nur deren Mitglieder sind im Fach
+		const groupId = Number(form.get('group_id')) || null;
+
+		// Weitere Klassen (z. B. 5A + 5B für ein Wahlfach) – die gewählte Klasse ist immer dabei
+		const classIds = [...new Set([classId, ...form.getAll('class_ids').map(Number).filter(Boolean)])];
 
 		const res = await api('/subjects', {
 			method: 'POST',
 			token: locals.token,
-			json: { class_id: classId, name, group, class_ids: classIds }
+			json: { class_id: classId, name, group_id: groupId, class_ids: classIds }
 		});
 
 		if (res.status === 409) {
@@ -55,7 +51,8 @@ export const actions = {
 			return fail(403, { name, error: m.subj_err_only_teachers() });
 		}
 		if (!res.ok) {
-			return fail(400, { name, error: m.subj_err_no_class() });
+			// 400 = Klasse oder Gruppe gibt es nicht (mehr)
+			return fail(400, { name, error: groupId ? m.subj_err_group() : m.subj_err_no_class() });
 		}
 
 		return { created: true };

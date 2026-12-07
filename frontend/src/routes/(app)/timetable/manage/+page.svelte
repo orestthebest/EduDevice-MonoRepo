@@ -3,7 +3,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import TimetableGrid from '$lib/components/TimetableGrid.svelte';
 	import { enhance } from '$app/forms';
-	import { WEEKDAYS, PERIODS, toBlocks } from '$lib/timetable.js';
+	import { WEEKDAYS, PERIODS, SUBJECT_PALETTE, toBlocks } from '$lib/timetable.js';
 	import { m } from '$lib/paraglide/messages.js';
 
 	let { data } = $props();
@@ -17,7 +17,8 @@
 					...s,
 					subject: subject?.subject_name ?? m.tt_unknown_subject(),
 					teacher: subject?.teacher_name,
-					group: s.group ?? subject?.group ?? null
+					group_name: s.group_name ?? subject?.group_name ?? null,
+					color: s.color ?? subject?.color ?? null
 				};
 			}),
 			'weekday'
@@ -56,6 +57,14 @@
 		};
 		openDialog({ ...values }, { ...values, ids: block.items.map((s) => s.id) });
 	}
+
+	// ---------- Farbe ----------
+	// Gehört zum Fach: anderes Fach im Dialog gewählt -> dessen Farbe anzeigen
+	let color = $state(null);
+	const currentSubject = $derived(data.subjects.find((s) => s.id === Number(draft.class_subject_id)));
+	$effect(() => {
+		color = currentSubject?.color ?? null;
+	});
 
 	// ---------- Räume ----------
 	// Alle Räume, belegte mit taken_by = Klasse
@@ -167,10 +176,32 @@
 					<select id="tt-subject" name="class_subject_id" required class="input" bind:value={draft.class_subject_id}>
 						<option value="" disabled>{m.tt_choose_subject()}</option>
 						{#each data.subjects as s (s.id)}
-							<option value={s.id}>{s.subject_name}{s.group ? ` · ${s.group}` : ''} · {s.teacher_name}</option>
+							<option value={s.id}>{s.subject_name}{s.group_name ? ` · ${s.group_name}` : ''} · {s.teacher_name}</option>
 						{/each}
 					</select>
 				</div>
+
+				<!-- Farbe des Fachs: gilt für alle Stunden dieses Fachs -->
+				{#if currentSubject}
+					<fieldset>
+						<legend class="label">{m.tt_color()} <span class="font-normal text-subtle">· {m.tt_color_hint()}</span></legend>
+						<input type="hidden" name="color" value={color ?? ''} />
+						<input type="hidden" name="color_before" value={currentSubject.color ?? ''} />
+						<div class="flex flex-wrap items-center gap-2">
+							<button type="button" onclick={() => (color = null)} aria-pressed={color === null} title={m.tt_no_color()}
+								aria-label={m.tt_no_color()}
+								class="grid size-7 cursor-pointer place-items-center rounded-full border border-line bg-white text-subtle transition
+								{color === null ? 'ring-2 ring-navy ring-offset-2' : 'hover:border-navy'}">
+								<Icon name="x" class="size-3.5" />
+							</button>
+							{#each SUBJECT_PALETTE as c (c)}
+								<button type="button" onclick={() => (color = c)} aria-pressed={color === c} aria-label={c}
+									class="size-7 cursor-pointer rounded-full transition {color === c ? 'ring-2 ring-offset-2' : 'hover:scale-110'}"
+									style="background: {c}; --tw-ring-color: {c}"></button>
+							{/each}
+						</div>
+					</fieldset>
+				{/if}
 
 				<div>
 					<label for="tt-weekday" class="label">{m.tt_weekday()}</label>

@@ -4,7 +4,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import SubjectIcon from '$lib/components/SubjectIcon.svelte';
-	import { SPLIT_GROUPS, ELECTIVES, isElective, subjectTarget } from '$lib/groups.js';
+	import { subjectTarget } from '$lib/groups.js';
 
 	let { data, form } = $props();
 
@@ -22,9 +22,9 @@
 	let dialog = $state();
 	let saving = $state(false);
 
-	// Für wen ist das neue Fach? Bei Wahlfächern können weitere Klassen (gleiches Schuljahr) dazukommen
+	// Für wen ist das neue Fach? Klasse + optional Gruppe; weitere Klassen (gleiches Schuljahr) können dazukommen
 	let newClassId = $state('');
-	let newGroup = $state('');
+	let newGroupId = $state('');
 	const newClass = $derived(data.classes.find((c) => c.id === Number(newClassId)));
 	const otherClasses = $derived(
 		newClass ? data.classes.filter((c) => c.id !== newClass.id && c.school_year === newClass.school_year) : []
@@ -106,7 +106,7 @@
 					if (result.type === 'success') {
 						dialog.close();
 						newClassId = '';
-						newGroup = '';
+						newGroupId = '';
 					}
 				};
 			}}
@@ -136,24 +136,24 @@
 					</select>
 				</div>
 
-				<!-- Für wen: ganze Klasse, Gruppe X/Y oder Wahlfach -->
+				<!-- Für wen: ganze Klasse oder eine Gruppe (vom Admin angelegt) -->
 				<div>
-					<label for="group" class="label">{m.subj_for()}</label>
-					<select id="group" name="group" class="input" bind:value={newGroup}>
+					<label for="group_id" class="label">{m.subj_for()}</label>
+					<select id="group_id" name="group_id" class="input" bind:value={newGroupId}>
 						<option value="">{m.subj_whole_class()}</option>
-						<optgroup label={m.subj_groups()}>
-							{#each SPLIT_GROUPS as g (g)}<option value={g}>{m.cls_group()} {g}</option>{/each}
-						</optgroup>
-						<optgroup label={m.subj_electives()}>
-							{#each ELECTIVES as e (e.key)}<option value={e.key}>{e.key} · {e.label}</option>{/each}
-						</optgroup>
+						{#if data.groups.length}
+							<optgroup label={m.subj_groups()}>
+								{#each data.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+							</optgroup>
+						{/if}
 					</select>
+					<p class="mt-1 text-xs text-subtle">{m.subj_group_hint()}</p>
 				</div>
 
-				<!-- Wahlfach: weitere Klassen, deren SchülerInnen mit diesem Wahlfach mitmachen -->
-				{#if isElective(newGroup) && otherClasses.length > 0}
+				<!-- Weitere Klassen, z. B. ein Wahlfach für 5A + 5B (geht jetzt bei jedem Fach) -->
+				{#if otherClasses.length > 0}
 					<fieldset>
-						<legend class="label">{m.subj_also_classes()}</legend>
+						<legend class="label">{m.subj_also_classes()} <span class="font-normal text-subtle">{m.optional()}</span></legend>
 						<div class="flex flex-wrap gap-2">
 							{#each otherClasses as c (c.id)}
 								<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm transition has-checked:border-accent has-checked:bg-accent-light">

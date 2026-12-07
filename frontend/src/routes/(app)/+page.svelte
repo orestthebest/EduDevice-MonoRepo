@@ -2,7 +2,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import AlertsCard from '$lib/components/AlertsCard.svelte';
 	import { EXCUSE_STATUS, formatRange } from '$lib/excuses.js';
-	import { periodLabel, subjectColor } from '$lib/timetable.js';
+	import { periodLabel } from '$lib/timetable.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 
@@ -89,7 +89,7 @@
 					{@const state = lessonState(l)}
 					<li class="flex items-center gap-3 py-2 text-sm {state === 'done' || state === 'cancelled' ? 'opacity-50' : ''}">
 						<span class="w-24 shrink-0 text-subtle tabular-nums">{l.start}–{l.end}</span>
-						<span class="h-8 w-1 shrink-0 rounded-full" style="background: {subjectColor(l.subject)}"></span>
+						<span class="h-8 w-1 shrink-0 rounded-full" style="background: {l.color ?? 'transparent'}"></span>
 						<span class="min-w-0 flex-1">
 							<span class="block truncate font-medium {l.cancelled ? 'line-through' : ''}">{l.subject}</span>
 							<span class="block truncate text-xs text-subtle">

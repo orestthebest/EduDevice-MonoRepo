@@ -308,7 +308,7 @@
 								<p class="text-xs text-subtle">{st.username}{st.class_name ? ` · ${st.class_name}` : ''}</p>
 							</div>
 							<!-- Gruppen-/Wahlfächer: die Liste kommt aus der Zuordnung in der Klasse, Entfernen geht hier nicht -->
-							{#if !s.group}
+							{#if !s.group_id}
 								<form method="POST" action="?/removeStudent" use:enhance>
 									<input type="hidden" name="student_id" value={st.id} />
 									<button
@@ -328,9 +328,9 @@
 		<section class="rounded-xl border border-line bg-white p-4 sm:p-5">
 			<h2 class="text-base font-semibold">{m.subj_add_student()}</h2>
 
-			{#if s.group}
+			{#if s.group_id}
 				<!-- Gruppen-/Wahlfach: SchülerInnen kommen automatisch aus der Zuordnung (Admin, Klassenseite) -->
-				<p class="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-subtle">{m.subj_students_from_group({ group: s.group })}</p>
+				<p class="mt-3 rounded-lg bg-surface px-3 py-3 text-sm text-subtle">{m.subj_students_from_group({ group: s.group_name })}</p>
 			{:else}
 			<form method="POST" action="?/addStudent" class="mt-3 flex flex-col gap-3" use:enhance={() => async ({ update }) => { await update(); search = ''; }}>
 				<input bind:value={search} placeholder={m.subj_search()} class="input" autocomplete="off" />
