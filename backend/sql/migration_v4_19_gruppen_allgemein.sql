@@ -14,6 +14,8 @@
 -- (class_subject_classes), und wenn group_id gesetzt ist, nur die Mitglieder der Gruppe.
 -- Das ergibt fuer alle bestehenden Faecher genau dieselben SchuelerInnen wie vorher.
 --
+-- Zeichensatz: neue Tabellen und Vergleiche ausdruecklich utf8mb4_unicode_ci wie die alten Tabellen
+-- (sonst MySQL 8: ERROR 1267 Illegal mix of collations, am 7.12.2026 am Server passiert).
 -- NUR EINMAL AUSFUEHREN. VOR DEM AUSFUEHREN: Backup machen und die API stoppen.
 -- Danach die Kontroll-Abfragen am Ende lesen. Erst wenn sie stimmen: Teil 2.
 -- ===========================================================================
@@ -26,7 +28,7 @@ CREATE TABLE student_groups (
     name       VARCHAR(50) NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_groups_name (name)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE student_group_members (
     group_id   INT UNSIGNED NOT NULL,
@@ -35,7 +37,7 @@ CREATE TABLE student_group_members (
     KEY idx_sgm_student (student_id),
     CONSTRAINT fk_sgm_group   FOREIGN KEY (group_id)   REFERENCES student_groups(id) ON DELETE CASCADE,
     CONSTRAINT fk_sgm_student FOREIGN KEY (student_id) REFERENCES users(id)          ON DELETE CASCADE
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2.
 INSERT INTO student_groups (name) VALUES ('X'), ('Y'), ('MED'), ('NWTK'), ('SYT');
@@ -43,12 +45,12 @@ INSERT INTO student_groups (name) VALUES ('X'), ('Y'), ('MED'), ('NWTK'), ('SYT'
 -- 3. (CAST: der ENUM-Wert wird als Text verglichen)
 INSERT IGNORE INTO student_group_members (group_id, student_id)
 SELECT g.id, sc.student_id
-FROM student_classes sc JOIN student_groups g ON g.name = CAST(sc.split_group AS CHAR)
+FROM student_classes sc JOIN student_groups g ON g.name = CAST(sc.split_group AS CHAR) COLLATE utf8mb4_unicode_ci
 WHERE sc.split_group IS NOT NULL;
 
 INSERT IGNORE INTO student_group_members (group_id, student_id)
 SELECT g.id, sc.student_id
-FROM student_classes sc JOIN student_groups g ON g.name = CAST(sc.elective AS CHAR)
+FROM student_classes sc JOIN student_groups g ON g.name = CAST(sc.elective AS CHAR) COLLATE utf8mb4_unicode_ci
 WHERE sc.elective IS NOT NULL;
 
 -- 4.
@@ -57,7 +59,7 @@ ALTER TABLE class_subjects
     ADD KEY idx_cs_group (group_id),
     ADD CONSTRAINT fk_cs_group FOREIGN KEY (group_id) REFERENCES student_groups(id) ON DELETE RESTRICT;
 
-UPDATE class_subjects cs JOIN student_groups g ON g.name = CAST(cs.group_name AS CHAR)
+UPDATE class_subjects cs JOIN student_groups g ON g.name = CAST(cs.group_name AS CHAR) COLLATE utf8mb4_unicode_ci
 SET cs.group_id = g.id
 WHERE cs.group_name IS NOT NULL;
 
@@ -85,6 +87,6 @@ UNION ALL
 SELECT 'Gruppe falsch zugeordnet (muss 0 sein)',
        0,
        (SELECT COUNT(*) FROM class_subjects cs LEFT JOIN student_groups g ON g.id = cs.group_id
-         WHERE NOT (CAST(cs.group_name AS CHAR) <=> g.name));
+         WHERE NOT (CAST(cs.group_name AS CHAR) COLLATE utf8mb4_unicode_ci <=> g.name));
 
 SELECT id, name FROM student_groups ORDER BY id;
