@@ -19,8 +19,20 @@
 </script>
 
 <section class="rounded-xl border border-line bg-white p-4 sm:p-5">
-	<h2 class="text-base font-semibold">{m.ov_title()}</h2>
-	<p class="mt-0.5 text-xs text-subtle">{m.ov_hint()}</p>
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div>
+			<h2 class="text-base font-semibold">{m.ov_title()}</h2>
+			<p class="mt-0.5 text-xs text-subtle">{m.ov_hint()}</p>
+		</div>
+		<!-- Alle Noten als CSV (Excel) herunterladen -->
+		<a
+			href="/subjects/{overview.class_subject_id}/export"
+			download
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-navy transition hover:bg-surface"
+		>
+			<Icon name="download" /> {m.csv_export()}
+		</a>
+	</div>
 
 	<!-- Kurz zusammengefasst -->
 	<div class="mt-3 flex flex-wrap gap-2 text-xs">
