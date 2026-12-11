@@ -31,3 +31,6 @@ Thumbs.db
 
 # cron log files of jobs/run_score.sh
 logs/
+
+# Real names for the 5A/5B demo - never commit
+data/demo_5ab/
