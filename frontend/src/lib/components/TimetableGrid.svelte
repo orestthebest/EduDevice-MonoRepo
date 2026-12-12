@@ -18,7 +18,7 @@
 		onBlockClick = () => {}
 	} = $props();
 
-	const PX = 1.4; // Pixel pro Minute
+	const PX = 1.6; // Pixel pro Minute (etwas mehr Platz, damit parallele Gruppen lesbar bleiben)
 	const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 	const START = toMin(PERIODS[0].start);
 
@@ -46,6 +46,14 @@
 	const mobileDay = $derived(picked ?? Math.max(0, days.findIndex((d) => d.date === today)));
 
 	const isToday = (d) => Boolean(d.date) && d.date === today;
+
+	// Schmale Blöcke (Gruppen nebeneinander): Lehrkraft als Kürzel wie in Untis (OPP statt "Paul Opitz")
+	const short = (field, b) => {
+		if (field !== 'teacher') return b[field];
+		if (b.teacher_username && b.teacher_username.length <= 4) return b.teacher_username.toUpperCase();
+		return b.teacher.split(' ').at(-1);
+	};
+	const fullInfo = (b) => [b.subject, b.group_name, b.teacher, b.room, b.class_name].filter(Boolean).join(' · ');
 	const dayBlocks = (d) => blocks.filter((b) => b.day === d[dayKey]);
 </script>
 
@@ -128,16 +136,30 @@
 						type={editable ? 'button' : undefined}
 						onclick={editable ? () => onBlockClick(b) : undefined}
 						role={editable ? undefined : 'group'}
+						title={fullInfo(b)}
 						class="absolute z-10 flex overflow-hidden rounded-lg border border-line text-left shadow-sm transition
 						{b.cancelled ? 'bg-surface opacity-60' : b.color ? '' : 'bg-white'}
 						{editable ? 'cursor-pointer hover:border-accent hover:shadow-md' : ''}"
 						style="top: {top(PERIODS[b.from - 1].start) + 2}px; height: {span(b.from, b.to) - 4}px;
-						left: calc({(b.col / b.cols) * 100}% + 4px); width: calc({100 / b.cols}% - 8px);
+						left: calc({(b.col / b.cols) * 100}% + {b.cols > 1 ? 2 : 4}px); width: calc({100 / b.cols}% - {b.cols > 1 ? 4 : 8}px);
 						{b.color && !b.cancelled ? `background-color: ${tint(b.color)}; border-color: ${tint(b.color, 35)};` : ''}"
 					>
 						<!-- Farbbalken nur, wenn der Admin dem Fach eine Farbe gegeben hat -->
 						{#if b.color}<span class="w-1 shrink-0" style="background: {b.color}"></span>{/if}
-						<span class="min-w-0 flex-1 px-2 py-1.5">
+						<span class="min-w-0 flex-1 {b.cols > 1 ? 'px-1.5 py-1' : 'px-2 py-1.5'}">
+							{#if b.cols > 1}
+								<!-- Mehrere Gruppen nebeneinander: Fach in eigener Zeile, darunter Gruppe + Raum, dann Kürzel -->
+								<span class="block truncate text-[13px] leading-tight font-semibold {b.cancelled ? 'line-through' : ''}">{b.subject}</span>
+								<span class="mt-0.5 flex min-w-0 items-center gap-1">
+									{#if b.group_name}
+										<span class="shrink-0 rounded bg-accent-light px-1 text-[10px] leading-4 font-semibold text-accent-dark">{b.group_name}</span>
+									{/if}
+									{#if b[details[0]]}<span class="truncate text-[11px] text-subtle">{short(details[0], b)}</span>{/if}
+								</span>
+								{#each details.slice(1) as field (field)}
+									{#if b[field]}<span class="block truncate text-[11px] text-subtle">{short(field, b)}</span>{/if}
+								{/each}
+							{:else}
 							<!-- Fachname + Gruppe (X/Y oder Wahlfach) als kleines Kürzel daneben -->
 							<span class="flex items-center gap-1">
 								<span class="truncate text-sm font-semibold {b.cancelled ? 'line-through' : ''}">{b.subject}</span>
@@ -148,6 +170,7 @@
 							{#each details as field (field)}
 								{#if b[field]}<span class="block truncate text-xs text-subtle">{b[field]}</span>{/if}
 							{/each}
+							{/if}
 							{#if b.cancelled}
 								<span class="mt-1 inline-block rounded bg-error/12 px-1.5 py-px text-[10px] font-semibold text-error">{m.lesson_cancelled()}</span>
 							{/if}
