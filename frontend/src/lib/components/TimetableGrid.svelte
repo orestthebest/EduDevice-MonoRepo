@@ -147,29 +147,17 @@
 						<!-- Farbbalken nur, wenn der Admin dem Fach eine Farbe gegeben hat -->
 						{#if b.color}<span class="w-1 shrink-0" style="background: {b.color}"></span>{/if}
 						<span class="min-w-0 flex-1 {b.cols > 1 ? 'px-1.5 py-1' : 'px-2 py-1.5'}">
-							{#if b.cols > 1}
-								<!-- Mehrere Gruppen nebeneinander: Fach in eigener Zeile, darunter Gruppe + Raum, dann Kürzel -->
-								<span class="block truncate text-[13px] leading-tight font-semibold {b.cancelled ? 'line-through' : ''}">{b.subject}</span>
-								<span class="mt-0.5 flex min-w-0 items-center gap-1">
-									{#if b.group_name}
-										<span class="shrink-0 rounded bg-accent-light px-1 text-[10px] leading-4 font-semibold text-accent-dark">{b.group_name}</span>
-									{/if}
-									{#if b[details[0]]}<span class="truncate text-[11px] text-subtle">{short(details[0], b)}</span>{/if}
-								</span>
-								{#each details.slice(1) as field (field)}
-									{#if b[field]}<span class="block truncate text-[11px] text-subtle">{short(field, b)}</span>{/if}
-								{/each}
-							{:else}
-							<!-- Fachname + Gruppe (X/Y oder Wahlfach) als kleines Kürzel daneben -->
-							<span class="flex items-center gap-1">
-								<span class="truncate text-sm font-semibold {b.cancelled ? 'line-through' : ''}">{b.subject}</span>
-								{#if b.group_name}
-									<span class="shrink-0 rounded bg-accent-light px-1 text-[10px] font-semibold text-accent-dark">{b.group_name}</span>
-								{/if}
-							</span>
+							<!-- Fachname allein in der ersten Zeile, damit er ganz zu sehen ist -->
+							<span class="block truncate font-semibold {b.cols > 1 ? 'text-[13px] leading-tight' : 'text-sm'} {b.cancelled ? 'line-through' : ''}">{b.subject}</span>
+							<!-- Lehrkraft / Raum (schmal: Lehrkraft als Kürzel wie in Untis) -->
 							{#each details as field (field)}
-								{#if b[field]}<span class="block truncate text-xs text-subtle">{b[field]}</span>{/if}
+								{#if b[field]}
+									<span class="block truncate text-subtle {b.cols > 1 ? 'text-[11px]' : 'text-xs'}">{b.cols > 1 ? short(field, b) : b[field]}</span>
+								{/if}
 							{/each}
+							<!-- Gruppe (MED, SYT, NWTK, X …) unter dem Raum -->
+							{#if b.group_name}
+								<span class="mt-0.5 inline-block max-w-full truncate rounded bg-accent-light px-1 text-[10px] leading-4 font-semibold text-accent-dark">{b.group_name}</span>
 							{/if}
 							{#if b.cancelled}
 								<span class="mt-1 inline-block rounded bg-error/12 px-1.5 py-px text-[10px] font-semibold text-error">{m.lesson_cancelled()}</span>
