@@ -17,8 +17,8 @@ Input (dsp/data/demo_5ab/ - not in git, the files hold real names):
   timetable.csv  class,weekday,period,subject,room,group,teacher
 
 Usage (in dsp/src):
-  python seed_demo_5ab.py --keep admin,mail.test --class-teacher 5A=OPP \
-      --class-teacher 5B=CER --demo-login jorkuc22 --demo-login opp
+  python seed_demo_5ab.py --keep admin,mail.test --class-teacher 5A=KNI \
+      --class-teacher 5B=PFM --demo-login jorkuc20 --demo-login opp
 
 After loading on the server: python -m scripts.generate_lessons (backend).
 """
@@ -192,8 +192,8 @@ def build(students, teachers, subjects, slots, class_teachers: dict[str, str]) -
         if abbr not in teachers:
             problems.append(f"--class-teacher: teacher {abbr} is not in teachers.csv")
 
-    # One subject (class_subjects row) per subject + group + teacher for group lessons,
-    # and per class + subject + teacher for whole-class lessons.
+    # One subject (class_subjects row) per subject + group for group lessons, and per
+    # class + subject for whole-class lessons. Two teachers in Untis -> one is picked below.
     lessons: dict[tuple, dict] = {}
     for t in slots:
         bad = [f"{what} '{t[k]}'" for k, what, known in (("class", "class", classes),
@@ -205,10 +205,11 @@ def build(students, teachers, subjects, slots, class_teachers: dict[str, str]) -
             continue
         if t["group"] and t["group"] not in members:
             warnings.append(f"timetable.csv line {t['line']}: group {t['group']} has no students")
-        key = (t["subject"], t["group"], t["teacher"]) if t["group"] else (t["class"], t["subject"], t["teacher"])
+        key = (t["subject"], t["group"]) if t["group"] else (t["class"], t["subject"])
         cs = lessons.setdefault(key, {"subject": t["subject"], "group": t["group"] or None,
-                                      "teacher": t["teacher"], "classes": set(), "slots": {},
+                                      "teachers": defaultdict(set), "classes": set(), "slots": {},
                                       "per_class": defaultdict(set)})
+        cs["teachers"][t["teacher"]].add((t["weekday"], t["period"]))
         cs["classes"].add(t["class"])
         cs["per_class"][t["class"]].add((t["weekday"], t["period"]))
         room = cs["slots"].setdefault((t["weekday"], t["period"]), t["room"])
@@ -220,17 +221,19 @@ def build(students, teachers, subjects, slots, class_teachers: dict[str, str]) -
     for s in students:
         by_class[s["class"]].append(s["username"])
     for key, cs in lessons.items():
+        # The app allows one teacher per subject: the one with the most periods (tie: first in the CSV)
+        periods = {abbr: len(p) for abbr, p in cs["teachers"].items()}
+        cs["teacher"] = max(periods, key=periods.get)
+        if len(periods) > 1:
+            where = cs["group"] or "+".join(sorted(cs["classes"]))
+            warnings.append(f"{cs['subject']} {where}: Untis has {periods} periods per teacher - "
+                            f"all of them go to {cs['teacher']}")
         cs["main"] = sorted(cs["classes"])[0]
         cs["students"] = sorted(u for c in cs["classes"] for u in by_class[c]
                                 if cs["group"] is None or u in members[cs["group"]])
         if len({frozenset(v) for v in cs["per_class"].values()}) > 1:
             warnings.append(f"{cs['subject']} {cs['group']} {cs['teacher']}: the classes have different "
                             f"lesson times ({dict(cs['per_class'])}) - all students get all of them")
-
-    # The database allows each subject + group only once per main class.
-    seen = Counter((cs["main"], cs["subject"], cs["group"]) for cs in lessons.values() if cs["group"])
-    problems.extend(f"{s} for group {g} in {c} has more than one teacher - only one is possible"
-                    for (c, s, g), n in seen.items() if n > 1)
 
     # A student in two lessons at the same time means a mistake in the CSVs.
     busy = defaultdict(list)
